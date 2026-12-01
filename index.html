@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SkyWatch 24</title>
+<meta name="theme-color" content="#e8711c">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Archivo+Narrow:wght@500;600;700&family=Barlow+Condensed:ital,wght@0,500;0,600;0,700;0,800;1,700;1,800&family=Rubik:wght@400;500;600;700&family=VT323&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body data-era="80s">
+
+<div class="tvwrap">
+<div class="tv">
+  <div class="screen" id="screen">
+    <header class="top">
+      <div class="logo" aria-label="SkyWatch 24">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="26" cy="26" r="12" fill="#ffd23f" stroke="#f59e0b" stroke-width="3"/><path d="M18 52h30a10 10 0 0 0 0-20 14 14 0 0 0-27-3 9 9 0 0 0-3 23z" fill="#fff" stroke="#9fb0ff" stroke-width="2"/></svg>
+        <div class="lt"><span class="l1">SKYWATCH</span><span class="l2">24 HOUR WEATHER</span></div>
+      </div>
+      <div class="titles">
+        <div class="seg-title" id="segTitle">Current Conditions</div>
+        <div class="seg-sub" id="segSub">Loading…</div>
+      </div>
+      <div class="clock">
+        <div class="alert-pill">⚠ WEATHER ALERT</div>
+        <div class="t" id="clockT">--:--:--</div><div class="d" id="clockD">---</div>
+      </div>
+      <div class="progress" id="progress"></div>
+      <div class="season-fx" id="seasonFx" aria-hidden="true"></div>
+    </header>
+
+    <main class="stage">
+      <section class="seg" id="seg-current">
+        <div class="cur">
+          <div class="panel cur-left">
+            <div class="cur-temp" id="curTemp">--°</div>
+            <div class="cur-icon icon-wrap" id="curIcon"></div>
+            <div class="cur-cond" id="curCond">—</div>
+          </div>
+          <div class="panel cur-right" id="curRows"></div>
+        </div>
+      </section>
+
+      <section class="seg" id="seg-alert">
+        <div class="panel alert-box" id="alertBox"></div>
+      </section>
+
+      <section class="seg" id="seg-daypart">
+        <div class="ext ext4" id="dayparts"></div>
+      </section>
+
+      <section class="seg" id="seg-drive">
+        <div class="drive" id="drive"></div>
+      </section>
+
+      <section class="seg" id="seg-localfc">
+        <div class="panel fc-text" id="fcText"></div>
+        <div class="fc-src" id="fcSrc"></div>
+      </section>
+
+      <section class="seg" id="seg-radar">
+        <div id="map"></div>
+        <div class="radar-box radar-time" id="radarTime"><small>RADAR</small>--:--</div>
+        <div class="radar-box radar-legend">
+          <div class="leg-row"><span class="leg-name" id="legName">RAIN</span><span id="legLo">LIGHT</span><span class="ramp"></span><span id="legHi">HEAVY</span></div>
+          <div class="leg-row leg-snow"><span class="leg-name">SNOW</span><span>LIGHT</span><span class="ramp snow"></span><span>HEAVY</span></div>
+        </div>
+        <div class="radar-box radar-ctl">
+          <button type="button" id="radarPlay" aria-label="Pause animation">❚❚</button>
+          <input type="range" id="radarScrub" min="0" max="0" value="0" aria-label="Radar frame">
+        </div>
+        <div class="radar-box radar-msg" id="radarMsg">Imagery unavailable</div>
+        <div class="radar-box trop-info" id="tropInfo"></div>
+      </section>
+
+      <section class="seg" id="seg-regional">
+        <div id="map2"></div>
+        <canvas id="windCanvas" class="wind-canvas"></canvas>
+        <div class="radar-box snow-legend" id="snowLegend"></div>
+        <div class="radar-box snow-legend spc-legend" id="spcLegend"></div>
+        <div class="radar-box radar-time spc-day" id="spcDay"></div>
+        <div class="radar-box snow-legend cpc-legend" id="cpcLegend"></div>
+        <div class="radar-box radar-time spc-day cpc-day" id="cpcDay"></div>
+        <div class="radar-box radar-msg snow-msg" id="snowMsg"></div>
+        <div class="radar-box radar-legend wind-legend"><div class="leg-row"><span class="leg-name">WIND</span><span>CALM</span><span class="ramp wind"></span><span>STRONG</span></div></div>
+      </section>
+
+      <section class="seg" id="seg-hourly">
+        <div class="panel hourly" id="hourly"></div>
+        <div class="hcap">Bars show chance of precipitation</div>
+      </section>
+
+      <section class="seg" id="seg-graph">
+        <div class="panel graph" id="graph"><div class="graph-tip" id="graphTip"></div></div>
+      </section>
+
+      <section class="seg" id="seg-extended">
+        <div class="ext" id="ext"></div>
+      </section>
+
+      <section class="seg" id="seg-winter">
+        <div class="winter" id="winter"></div>
+      </section>
+
+      <section class="seg" id="seg-fcheck">
+        <div class="fcheck" id="fcheck"></div>
+      </section>
+
+      <section class="seg" id="seg-tenday">
+        <div class="tenday" id="tenday"></div>
+        <div class="tenday-note" id="tendayNote"></div>
+      </section>
+
+      <section class="seg" id="seg-comfort">
+        <div class="ext" id="comfort"></div>
+      </section>
+
+      <section class="seg" id="seg-activities">
+        <div class="panel acts" id="activities"></div>
+      </section>
+
+      <section class="seg" id="seg-sky">
+        <div class="alm">
+          <div class="panel side-rows sky-left" id="skyPlanets"></div>
+          <div class="panel alm-moon" id="skyMoon"></div>
+        </div>
+      </section>
+
+      <section class="seg" id="seg-aurora">
+        <div class="duo" id="aurora"></div>
+      </section>
+
+      <section class="seg" id="seg-quakes">
+        <div class="panel quakes" id="quakes"></div>
+      </section>
+
+      <section class="seg" id="seg-weekend">
+        <div class="wk" id="weekend"></div>
+      </section>
+
+      <section class="seg" id="seg-travel">
+        <div class="panel travel" id="travel"></div>
+      </section>
+
+      <section class="seg" id="seg-airq">
+        <div class="duo" id="airq"></div>
+      </section>
+
+      <section class="seg" id="seg-marine">
+        <div class="duo" id="marine"></div>
+      </section>
+
+      <section class="seg" id="seg-almanac">
+        <div class="alm">
+          <div class="panel alm-sun"><div class="alm-grid" id="almGrid"></div></div>
+          <div class="panel alm-moon" id="almMoon"></div>
+        </div>
+      </section>
+
+      <div class="on8" id="on8" aria-hidden="true"><b>LOCAL</b> ON THE 8s</div>
+      <div class="overlay" id="overlay" hidden></div>
+    </main>
+
+    <div class="bumper" id="bumper" aria-live="polite"></div>
+    <div class="caption" id="caption" aria-live="polite"></div>
+
+    <footer class="crawl">
+      <div class="crawl-tag" id="crawlTag">LOCAL</div>
+      <div class="crawl-win"><div class="crawl-track" id="crawl">Stand by for your local forecast…</div></div>
+    </footer>
+
+    <div class="intro" id="intro">
+      <div class="logo ilogo">
+        <svg viewBox="0 0 64 64" aria-hidden="true"><circle cx="26" cy="26" r="12" fill="#ffd23f" stroke="#f59e0b" stroke-width="3"/><path d="M18 52h30a10 10 0 0 0 0-20 14 14 0 0 0-27-3 9 9 0 0 0-3 23z" fill="#fff" stroke="#9fb0ff" stroke-width="2"/></svg>
+        <div class="lt"><span class="l1">SKYWATCH</span><span class="l2">24 HOUR WEATHER</span></div>
+      </div>
+      <div class="itxt">Your Local Forecast</div>
+      <div class="ibar"><i></i></div>
+    </div>
+  </div>
+</div>
+</div>
+
+<div class="controls">
+  <form id="searchForm" autocomplete="off">
+    <input id="searchInput" type="search" placeholder="City or ZIP code" aria-label="Search location">
+    <button class="btn orange" type="submit">Go</button>
+  </form>
+  <button class="btn" id="btnGeo" type="button">◎ My Location</button>
+  <button class="btn" id="btnFav" type="button" aria-pressed="false" title="Save this location">☆ Save</button>
+  <button class="btn" id="btnPrev" type="button" aria-label="Previous segment">◀</button>
+  <button class="btn" id="btnPause" type="button" aria-pressed="false">❚❚ Hold</button>
+  <button class="btn" id="btnNext" type="button" aria-label="Next segment">▶</button>
+  <button class="btn" id="btnUnits" type="button">°F / mph</button>
+  <button class="btn" id="btnMusic" type="button" aria-pressed="false">♪ Music</button>
+  <button class="btn" id="btnVoice" type="button" aria-pressed="false">🗣 Narrator</button>
+  <button class="btn" id="btnKiosk" type="button" title="Fullscreen kiosk mode (K)">⛶ Kiosk</button>
+  <button class="btn" id="btnSettings" type="button">⚙ Settings</button>
+</div>
+<p class="credit">Forecast &amp; air quality: <a href="https://open-meteo.com" target="_blank" rel="noopener">Open-Meteo</a> · Alerts &amp; US text forecasts: <a href="https://www.weather.gov" target="_blank" rel="noopener">NWS</a> · Radar: <a href="https://www.rainviewer.com" target="_blank" rel="noopener">RainViewer</a> · Satellite: <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">NASA GIBS</a> · Map © Esri, OpenStreetMap</p>
+
+<div class="diag" id="diag" hidden role="dialog" aria-label="System status">
+  <div class="diag-head"><b>System Status</b><span>press D to close</span><button class="btn small" type="button" id="diagClose">✕</button></div>
+  <div class="diag-body"></div>
+</div>
+
+<dialog class="dlg" id="settings">
+  <h2>Settings</h2>
+  <div class="field"><span>Look</span>
+    <select id="setEra"><option value="80s">1980s classic</option><option value="90s">1990s</option><option value="2000s">2000s glossy</option></select></div>
+  <div class="field"><span>Screen shape</span>
+    <select id="setShape"><option value="classic">Classic 4:3 (fit window)</option><option value="fill">Fill the whole window</option></select></div>
+  <div class="field"><span>Crawl speed</span>
+    <select id="setCrawl"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></div>
+  <div class="field"><span>Icons</span>
+    <select id="setIcons"><option value="smooth">Smooth (animated)</option><option value="pixel">Pixel art</option></select></div>
+
+  <div class="field"><span>Narrator voice</span>
+    <span style="display:flex;gap:6px;flex:1"><select id="setVoice" style="flex:1"></select><button class="btn small" type="button" id="voiceTest">▶ Test</button></span></div>
+
+  <h3>Extras</h3>
+  <label><input type="checkbox" id="setLightning"> Show lightning on radar</label>
+  <label><input type="checkbox" id="setAlarm"> Sound an alarm for tornado &amp; severe warnings <button class="btn small" type="button" id="alarmTest">▶ Test</button></label>
+  <label><input type="checkbox" id="setOn8s"> “Local on the 8s” — restart the local forecast at :08, :18, :28…</label>
+  <label><input type="checkbox" id="setSeason"> Seasonal &amp; holiday decorations</label>
+  <div class="field"><span>Dim overnight</span>
+    <select id="setDim"><option value="off">Off</option><option value="23-6">11 PM – 6 AM</option><option value="22-7">10 PM – 7 AM</option><option value="0-5">Midnight – 5 AM</option></select></div>
+  <p class="note" style="margin-top:0">Dimming and anti burn-in (the picture shifts a few pixels every few minutes) only apply in kiosk / TV mode.</p>
+  <label><input type="checkbox" id="setBumpers"> Station breaks, weather history &amp; trivia between segments</label>
+  <label><input type="checkbox" id="setCaptions"> Show captions when the narrator speaks</label>
+  <p class="note">Browsers only allow sound after you click or tap the page once, so click anywhere after opening it if you want the alarm to be heard.</p>
+
+  <h3>Saved locations</h3>
+  <ul class="favs" id="favList"></ul>
+  <label><input type="checkbox" id="setCycle"> Cycle through saved locations after each full rotation</label>
+
+  <h3>Segments</h3>
+  <div class="grid2" id="segChecks"></div>
+  <p class="note">Weather alerts always show when one is in effect. Satellite, marine and air-quality segments appear only where data exists. “Your Weekend” runs Thursday through Saturday, and “Tropical Update” only while a tropical storm or hurricane is active.</p>
+
+  <h3>Music</h3>
+  <div class="field"><span>Station</span>
+    <span style="display:flex;gap:6px;flex:1"><select id="setStation" style="flex:1"></select><button class="btn small" type="button" id="musicNext" title="Next song (N)">⏭ Next</button></span></div>
+  <label class="btn small" style="display:inline-flex;width:auto">Add your own songs…<input type="file" id="setMusic" accept="audio/*" multiple hidden></label>
+  <span id="musicCount" class="note"></span>
+  <p class="note">Songs you pick play only in this browser session. To make them permanent, put MP3 files in the <code>music</code> folder and list them in <code>music/playlist.json</code>. With no songs, <b>SkyWatch Radio</b> plays: six original tracks generated in your browser (smooth jazz, bossa nova, 80s synth, funk, ambient and fusion). “Match the weather” picks tracks that suit the time and sky — calm late at night, moody in storms, upbeat on sunny mornings. Press <b>N</b> to skip a song.</p>
+
+  <div class="actions" style="justify-content:space-between"><button class="btn" id="setDiag" type="button">System status</button><button class="btn orange" id="setClose" type="button">Done</button></div>
+</dialog>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="js/cities.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/music.js"></script>
+<script src="js/extras.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
