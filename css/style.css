@@ -34,7 +34,7 @@ body{
   background:radial-gradient(ellipse at 50% 40%,#161d4d 0%,var(--bg,#060920) 70%);
   color:#fff;font-family:var(--font);
   display:flex;flex-direction:column;align-items:center;
-  gap:12px;padding:16px;height:100vh;height:100dvh;overflow:hidden;
+  gap:0;padding:8px;height:100vh;height:100dvh;overflow:hidden;
 }
 button{font-family:inherit}
 
@@ -615,3 +615,19 @@ body.map2-cpc .spc-day:not(.cpc-day),body.map2-cpc .spc-legend:not(.cpc-legend){
 .w-risk{font-size:calc(4 * var(--u));font-weight:800;color:#000;text-shadow:none;padding:calc(.2 * var(--u)) calc(3 * var(--u));border-radius:calc(.5 * var(--u));border:calc(.15 * var(--u)) solid #000}
 .w-why{font-size:calc(2.5 * var(--u));font-weight:700}
 .w-school small{font-size:calc(1.7 * var(--u));color:var(--muted)}
+
+/* floating, auto-hiding button bar (the screen gets the whole window) */
+body:not(.kiosk) .controls{position:fixed;left:50%;bottom:28px;transform:translateX(-50%);z-index:4000;width:max-content;max-width:calc(100vw - 24px);
+  background:rgba(6,9,32,.9);padding:10px 12px;border-radius:12px;border:2px solid #2c3a8a;box-shadow:0 10px 40px rgba(0,0,0,.6);transition:opacity .4s,transform .4s}
+body:not(.kiosk) .credit{position:fixed;left:0;right:0;bottom:6px;z-index:4000;transition:opacity .4s;text-shadow:0 0 4px #000}
+body.idle .controls,body.idle .credit{opacity:0;pointer-events:none}
+body.idle:not(.kiosk) .controls{transform:translate(-50%,16px)}
+body.idle:not(.kiosk) .tvwrap{cursor:none}
+@media (max-width:600px){ body:not(.kiosk) .controls{bottom:22px;padding:8px} }
+@media (prefers-reduced-motion:reduce){ .controls,.credit{transition:none} }
+body:not(.kiosk) .controls form{flex:0 1 260px;max-width:300px}
+body:not(.kiosk) .controls{gap:6px}
+body:not(.kiosk) .controls .btn{padding:7px 10px;font-size:15px}
+@media (min-width:1100px){ body:not(.kiosk) .controls{flex-wrap:nowrap} }
+body:not(.kiosk) .controls .btn{white-space:nowrap;flex:none}
+body:not(.kiosk) .controls form{min-width:150px}

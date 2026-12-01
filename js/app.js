@@ -1730,10 +1730,18 @@ document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && !params.has('kiosk')) document.body.classList.remove('kiosk');
   setTimeout(() => { map.invalidateSize(); map2.invalidateSize(); fitCrawl(); }, 300);
 });
-document.addEventListener('mousemove', () => {
+/* The button bar floats over the bottom of the screen and fades away after 3 s without mouse movement
+   (like a video player), so the weather screen can use the whole window. Moving the mouse, touching the screen
+   or pressing a key brings it back; it stays while you're using it (hovering, typing, a menu open). */
+function wake(){
   document.body.classList.remove('idle'); clearTimeout(idleTimer);
-  idleTimer = setTimeout(() => document.body.classList.add('idle'), 3000);
-});
+  idleTimer = setTimeout(() => {
+    if ($('.controls').matches(':hover, :focus-within') || $('#settings').open) return wake();
+    document.body.classList.add('idle');
+  }, 3000);
+}
+['mousemove', 'pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(ev => document.addEventListener(ev, wake, { passive:true }));
+wake();
 /* The screen scales with the window; maps need to be told their new size and re-centered. */
 let resizeTimer;
 function onResize(){
