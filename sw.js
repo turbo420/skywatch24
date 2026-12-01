@@ -1,8 +1,8 @@
 /* SkyWatch 24 service worker: makes the app installable and lets it open offline.
    App files: network first (so edits show up), cache as fallback.
    Libraries & fonts: cache first. Weather data/tiles: always live (the app keeps its own last-forecast copy). */
-const CACHE = 'sw24-v22';
-const SHELL = ['./', 'index.html', 'css/style.css', 'js/cities.js', 'js/icons.js', 'js/music.js', 'js/extras.js', 'js/app.js', 'manifest.webmanifest', 'icon.svg'];
+const CACHE = 'sw24-v24';
+const SHELL = ['./', 'index.html', 'css/style.css', 'js/cities.js', 'js/icons.js', 'js/music.js', 'js/extras.js', 'js/extras2.js', 'js/app.js', 'manifest.webmanifest', 'icon.svg'];
 const STATIC_HOSTS = ['cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', e => {

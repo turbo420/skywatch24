@@ -36,6 +36,9 @@ No app to install, no account, no API keys — it's a static web page that pulls
 - A scrolling **crawl** with conditions, a forecaster's note, holiday greetings, alerts, and tropical updates
 - Three looks: **1980s classic**, **1990s**, and **2000s glossy**, plus smooth or **pixel-art** weather icons
 - Day/night sky backgrounds, and seasonal decorations (fall leaves, winter snowflakes, spring petals)
+- **The Weather Story** — a big headline for the days ahead ("COLD SNAP ARRIVES THURSDAY"), picked automatically from the forecast
+- **English or Español** — screens, crawl and narrator in Spanish
+- **📱 Phone remote** — scan a QR code to control the TV from your phone, and **🔗 Share** a link to any city and screen
 
 **Radar & maps**
 - Animated **local and national radar** with a classic green-to-red rain scale and a separate white-to-violet **snow** scale
@@ -66,7 +69,7 @@ Segments appear when they're relevant — for example, the Winter Weather Center
 
 | Local | Maps | Planning | Extras |
 |---|---|---|---|
-| Current Conditions | Local Radar | Drive Time Forecast | Outdoor Outlook (incl. snowmobiling) |
+| Current Conditions | Local Radar | Drive Time Forecast | Outdoor Outlook (incl. snowmobiling, deer hunting, ice fishing) |
 | Weather Alert | Regional Observations | Extended Forecast (5-day) | Air Quality & pollen |
 | Today's Forecast | Wind Flow | 10-Day Forecast | Marine Forecast |
 | Local Forecast (NWS text) | National Forecast | 8–14 Day Outlook | Tonight's Sky (planets, moon, meteors) |
@@ -74,7 +77,9 @@ Segments appear when they're relevant — for example, the Winter Weather Center
 | 48-Hour Outlook graph | National Snow Depth | Comfort Outlook (heat/wind chill/frost) | Earthquake Report |
 | Winter Weather Center | National Radar | Travel Forecast | How Did We Do? (forecast check) |
 | | Satellite | | Almanac (sun, moon, records & normals) |
-| | Tropical Update / Outlook | | |
+| The Weather Story | Tropical Update / Outlook | Holiday Travel (airports) | Frost & Growing Season |
+| Your Places (saved cities) | Wildfire Smoke | | River Levels & flooding |
+| | Drought Monitor | | Tides (on the Marine screen) |
 
 Any segment can be switched off in **⚙ Settings → Segments**.
 
@@ -94,6 +99,8 @@ Move the mouse (or tap) to show the button bar; it fades away after a few second
 | **°F / mph** | Switch imperial ↔ metric |
 | **♪ Music** | Background music on/off — **N** skips to the next song |
 | **🗣 Narrator** | Spoken narration on/off |
+| **🔗** | Copy a link to this city and screen |
+| **📱** | Phone remote — shows a QR code to scan |
 | **⛶ Kiosk** or **K** | Full-screen TV mode (Esc to leave) |
 | **D** | System status panel — shows every data source and when it last updated |
 | **⚙ Settings** | Everything else (below) |
@@ -128,6 +135,7 @@ Add these to the end of the address to set things up without touching any button
 | `era` | `?era=90s` | `80s`, `90s`, or `2000s` look |
 | `icons` | `?icons=pixel` | Pixel-art icons |
 | `seg` | `?seg=radar` | Open and hold on one segment (e.g. `radar`, `national`, `tenday`, `snowmap`) |
+| `lang` | `?lang=es` | Spanish |
 | `nointro` | `?nointro` | Skip the opening animation |
 | `status` | `?status` | Open the system status panel |
 
@@ -192,6 +200,11 @@ All data comes from free, public services that allow use from a web page without
 | Records, normals, observed highs/lows | NOAA [ACIS](https://www.rcc-acis.org) |
 | Aurora outlook | NOAA [Space Weather Prediction Center](https://www.swpc.noaa.gov) |
 | Earthquakes | [U.S. Geological Survey](https://earthquake.usgs.gov) |
+| River levels & flood stages | NOAA [National Water Prediction Service](https://water.noaa.gov) |
+| Tides | NOAA [Tides & Currents](https://tidesandcurrents.noaa.gov) |
+| Wildfire smoke | NOAA smoke forecast (NDGD) |
+| Drought | [U.S. Drought Monitor](https://droughtmonitor.unl.edu) |
+| Phone remote relay | [ntfy.sh](https://ntfy.sh) |
 | Base maps | Esri / OpenStreetMap contributors |
 
 U.S.-only features (NWS alerts, storm outlook, snow depth, records) simply don't appear for locations outside the U.S.
@@ -217,6 +230,7 @@ index.html            Page structure: the TV screen, segments, controls, setting
 css/style.css         All styling, the three era themes, and layout scaling
 js/app.js             Core: data loading, scheduler, segments, radar/satellite, narrator, settings
 js/extras.js          Additional segments: maps, outlooks, sky, aurora, quakes, winter center, etc.
+js/extras2.js         Weather Story, rivers, tides, frost, holiday travel, remote, share, Spanish
 js/music.js           SkyWatch Radio synthesizer and your-own-music player
 js/icons.js           Animated and pixel-art weather icons
 js/cities.js          City list for regional, national and travel forecasts

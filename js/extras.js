@@ -29,13 +29,14 @@ async function fetchNatMap(){
 }
 let natLayer = null, windLayer = null, map2Mode = 'obs';
 function setMap2(mode){
-  natLayer = natLayer || L.layerGroup(); windLayer = windLayer || L.layerGroup(); snowLayer = snowLayer || L.layerGroup(); spcLayer = spcLayer || L.layerGroup(); cpcLayer = cpcLayer || L.layerGroup();
+  natLayer = natLayer || L.layerGroup(); windLayer = windLayer || L.layerGroup(); snowLayer = snowLayer || L.layerGroup(); spcLayer = spcLayer || L.layerGroup(); cpcLayer = cpcLayer || L.layerGroup(); smokeLayer = smokeLayer || L.layerGroup();
   map2Mode = mode;
-  [[obsLayer, 'obs'], [natLayer, 'nat'], [windLayer, 'wind'], [snowLayer, 'snow'], [spcLayer, 'spc'], [cpcLayer, 'cpc']].forEach(([l, m]) => m === mode ? map2.addLayer(l) : map2.removeLayer(l));
+  [[obsLayer, 'obs'], [natLayer, 'nat'], [windLayer, 'wind'], [snowLayer, 'snow'], [spcLayer, 'spc'], [cpcLayer, 'cpc'], [smokeLayer, 'smoke']].forEach(([l, m]) => m === mode ? map2.addLayer(l) : map2.removeLayer(l));
   document.body.classList.toggle('map2-wind', mode === 'wind');
   document.body.classList.toggle('map2-snow', mode === 'snow');
   document.body.classList.toggle('map2-spc', mode === 'spc');
   document.body.classList.toggle('map2-cpc', mode === 'cpc');
+  document.body.classList.toggle('map2-smoke', mode === 'smoke');
 }
 function positionNatMap(){
   map2.invalidateSize();
@@ -492,6 +493,9 @@ function activities(){
   const cl = nightClouds(), ill = (1 - Math.cos(2 * Math.PI * moonPhase())) / 2;
   const sled = snowmobiling(i);
   if (sled) out.push(sled);
+  const hunt = huntingRow(i), ice = iceRow();
+  if (hunt) out.push(hunt);
+  if (ice) out.push(ice);
   if (cl != null) out.push(['Stargazing', cl < 25 && ill < 0.7 ? 'Good' : cl >= 60 ? 'Poor' : 'Fair', cl >= 60 ? 'Clouds tonight' : ill >= 0.7 ? 'Bright moon' : cl < 25 ? 'Clear skies' : 'Some clouds']);
   return { day: i, list: out };
 }
@@ -523,6 +527,7 @@ function snowmobiling(i){
 const RATE_CLR = { Good:'#3ccf4e', Fair:'#ffd400', Poor:'#ff4b3e' };
 function renderActivities(){
   const { list } = activities();
+  $('#activities').classList.toggle('many', list.length > 7);
   $('#activities').innerHTML = list.map(([name, r, note]) => `<div class="arow"><span class="an">${name}</span>
       <span class="ar" style="background:${RATE_CLR[r]}">${r}</span><span class="aw">${esc(note)}</span></div>`).join('');
 }

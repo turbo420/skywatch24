@@ -51,6 +51,13 @@
         <div class="panel alert-box" id="alertBox"></div>
       </section>
 
+      <section class="seg" id="seg-story"><div class="story-wrap" id="story"></div></section>
+      <section class="seg" id="seg-favs"><div class="favgrid" id="favGrid"></div></section>
+      <section class="seg" id="seg-rivers"><div class="panel rivers" id="rivers"></div></section>
+      <section class="seg" id="seg-drought"><div class="panel drought" id="drought"></div></section>
+      <section class="seg" id="seg-frost"><div class="duo" id="frost"></div></section>
+      <section class="seg" id="seg-airports"><div class="panel rivers airports" id="airports"></div></section>
+
       <section class="seg" id="seg-daypart">
         <div class="ext ext4" id="dayparts"></div>
       </section>
@@ -86,6 +93,7 @@
         <div class="radar-box snow-legend spc-legend" id="spcLegend"></div>
         <div class="radar-box radar-time spc-day" id="spcDay"></div>
         <div class="radar-box snow-legend cpc-legend" id="cpcLegend"></div>
+        <div class="radar-box snow-legend smoke-legend"><span class="leg-name">SMOKE</span><span>LIGHT</span><span class="ramp smoke"></span><span>HEAVY</span></div>
         <div class="radar-box radar-time spc-day cpc-day" id="cpcDay"></div>
         <div class="radar-box radar-msg snow-msg" id="snowMsg"></div>
         <div class="radar-box radar-legend wind-legend"><div class="leg-row"><span class="leg-name">WIND</span><span>CALM</span><span class="ramp wind"></span><span>STRONG</span></div></div>
@@ -200,6 +208,8 @@
   <button class="btn" id="btnUnits" type="button">°F / mph</button>
   <button class="btn" id="btnMusic" type="button" aria-pressed="false">♪ Music</button>
   <button class="btn" id="btnVoice" type="button" aria-pressed="false">🗣 Narrator</button>
+  <button class="btn" id="btnShare" type="button" title="Copy a link to this forecast">🔗</button>
+  <button class="btn" id="btnRemote" type="button" title="Use your phone as a remote">📱</button>
   <button class="btn" id="btnKiosk" type="button" title="Fullscreen kiosk mode (K)">⛶ Kiosk</button>
   <button class="btn" id="btnSettings" type="button">⚙ Settings</button>
 </div>
@@ -210,12 +220,23 @@
   <div class="diag-body"></div>
 </div>
 
+<dialog class="dlg remote-dlg" id="remoteDlg">
+  <h2>📱 Phone Remote</h2>
+  <p>Scan this code with your phone's camera to control this screen from your phone. Works from anywhere — the phone and TV don't need to be on the same Wi-Fi.</p>
+  <div class="qr" id="remoteQR"></div>
+  <p class="note">Or open this link on your phone: <a id="remoteLink" target="_blank" rel="noopener"></a></p>
+  <p class="note">Commands pass through ntfy.sh, a free public message relay. Anyone with this link could control this screen — use "New code" to change it.</p>
+  <div class="actions" style="justify-content:space-between"><button class="btn" id="remoteNew" type="button">New code</button><button class="btn orange" id="remoteClose" type="button">Done</button></div>
+</dialog>
+
 <dialog class="dlg" id="settings">
   <h2>Settings</h2>
   <div class="field"><span>Look</span>
     <select id="setEra"><option value="80s">1980s classic</option><option value="90s">1990s</option><option value="2000s">2000s glossy</option></select></div>
   <div class="field"><span>Screen shape</span>
     <select id="setShape"><option value="classic">Classic 4:3 (fit window)</option><option value="fill">Fill the whole window</option></select></div>
+  <div class="field"><span>Language</span>
+    <select id="setLang"><option value="en">English</option><option value="es">Español</option></select></div>
   <div class="field"><span>Crawl speed</span>
     <select id="setCrawl"><option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option></select></div>
   <div class="field"><span>Icons</span>
@@ -259,6 +280,7 @@
 <script src="js/icons.js"></script>
 <script src="js/music.js"></script>
 <script src="js/extras.js"></script>
+<script src="js/extras2.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

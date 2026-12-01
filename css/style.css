@@ -631,3 +631,53 @@ body:not(.kiosk) .controls .btn{padding:7px 10px;font-size:15px}
 @media (min-width:1100px){ body:not(.kiosk) .controls{flex-wrap:nowrap} }
 body:not(.kiosk) .controls .btn{white-space:nowrap;flex:none}
 body:not(.kiosk) .controls form{min-width:150px}
+
+/* ================= upgrades 5: story, places, rivers, drought, frost, airports, remote, share ================= */
+.story-wrap{display:grid;grid-template-rows:1fr auto;gap:calc(1.6 * var(--u));height:100%}
+.story{display:flex;align-items:center;gap:calc(3 * var(--u));padding:calc(2 * var(--u)) calc(4 * var(--u))}
+.story .st-icon{width:calc(26 * var(--u));height:calc(22 * var(--u));flex:none}
+.st-kicker{font-size:calc(2.6 * var(--u));font-weight:800;color:var(--cyan);letter-spacing:calc(.25 * var(--u))}
+.st-head{font-size:calc(7.4 * var(--u));font-weight:800;font-style:var(--title-style);color:var(--yellow);line-height:.95;margin:calc(.6 * var(--u)) 0}
+.st-sub{font-size:calc(3.4 * var(--u));font-weight:700;line-height:1.15}
+.story.bad{border-color:#ff6b6b;background:linear-gradient(180deg,#8a0d0d,#3d0505)} .story.cold .st-head,.story.snow .st-head{color:#bfe6ff}
+.story.warm .st-head{color:#ffb347}
+.st-strip{display:grid;grid-template-columns:repeat(3,1fr);gap:calc(1.6 * var(--u))}
+.st-day{display:flex;align-items:center;justify-content:center;gap:calc(1.4 * var(--u));font-size:calc(3 * var(--u));font-weight:800;background:rgba(0,0,0,.25);border-radius:var(--radius);padding:calc(.6 * var(--u))}
+.st-day .icon-wrap{width:calc(6 * var(--u));height:calc(5 * var(--u))} .st-day i{font-style:normal}
+.favgrid{--n:3;display:grid;grid-template-columns:repeat(var(--n),1fr);gap:calc(1.6 * var(--u));height:100%;align-content:center}
+.fav{display:flex;flex-direction:column;align-items:center;padding:calc(1.2 * var(--u));text-align:center;gap:calc(.3 * var(--u))}
+.fav.here{border-color:var(--yellow)}
+.fav .fn{font-size:calc(3.2 * var(--u));font-weight:800;color:var(--yellow);line-height:1;font-style:var(--title-style)} .fav .fn small{display:block;font-size:.55em;color:var(--muted);font-style:normal}
+.fav .fi{width:calc(9 * var(--u));height:calc(7 * var(--u))} .fav .ft{font-size:calc(6 * var(--u));font-weight:700;line-height:.9}
+.fav .fc{font-size:calc(2.2 * var(--u));font-weight:600} .fav .fhl{font-size:calc(2.6 * var(--u));font-weight:700}
+.rivers{height:100%;padding:calc(1.2 * var(--u)) calc(2.4 * var(--u));overflow:hidden;display:flex;flex-direction:column}
+.rv-head,.rv-row{display:grid;grid-template-columns:1fr calc(13 * var(--u)) calc(14 * var(--u)) calc(24 * var(--u));gap:calc(1.4 * var(--u));align-items:center}
+.rv-head{font-size:calc(2.2 * var(--u));font-weight:800;color:var(--cyan);padding-bottom:calc(.6 * var(--u))}
+.rv-row{font-size:calc(2.9 * var(--u));font-weight:700;padding:calc(.5 * var(--u)) 0;border-bottom:calc(.15 * var(--u)) dashed rgba(143,166,255,.3)}
+.rv-n{white-space:nowrap;overflow:hidden;text-overflow:ellipsis} .rv-s,.rv-f{text-align:center} .rv-s .up{color:#ff9a1f}
+.rv-c{color:#000;text-shadow:none;text-align:center;border-radius:calc(.5 * var(--u));border:calc(.15 * var(--u)) solid #000;font-size:.78em;padding:calc(.2 * var(--u)) calc(.4 * var(--u));white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.airports .rv-head,.airports .rv-row{grid-template-columns:1fr calc(6 * var(--u)) calc(9 * var(--u)) calc(30 * var(--u))}
+.airports .ti{width:calc(5.4 * var(--u));height:calc(4.2 * var(--u))} .airports{overflow:hidden} .airports .rv-n b{color:var(--yellow)}
+.drought{height:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:calc(1 * var(--u));background:#fff}
+.drought img{max-width:100%;max-height:calc(100% - 3 * var(--u));object-fit:contain} .drought .qsrc{color:#333;text-shadow:none;margin-top:calc(.4 * var(--u))}
+.gh{color:#ffc76b}
+.smoke-legend{display:none} body.map2-smoke .smoke-legend{display:flex;align-items:center}
+.radar-legend .ramp.smoke,.ramp.smoke{display:inline-block;width:calc(16 * var(--u));height:calc(1.5 * var(--u));border:calc(.2 * var(--u)) solid #000;background:linear-gradient(90deg,#e6e6e6,#a8a8a8,#7a5a3a,#4a2a14)}
+.acts.many .arow{font-size:calc(3 * var(--u));padding:calc(.4 * var(--u)) 0}
+.remote-dlg .qr{display:flex;justify-content:center;background:#fff;padding:14px;border-radius:10px;width:max-content;margin:12px auto}
+.remote-dlg a{color:#ffd83d;word-break:break-all}
+.toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-20px);z-index:6000;background:rgba(6,9,32,.95);border:2px solid #8ea6ff;color:#fff;padding:10px 18px;border-radius:10px;font:600 16px system-ui,sans-serif;opacity:0;transition:opacity .3s,transform .3s;pointer-events:none}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+/* the phone remote page */
+body.remote-mode{display:block;padding:0;overflow:auto;height:auto;min-height:100dvh}
+body.remote-mode .tvwrap,body.remote-mode .controls,body.remote-mode .credit{display:none!important}
+.remote{max-width:480px;margin:0 auto;padding:18px 16px 40px;font-family:'Barlow Condensed',sans-serif;color:#fff}
+.remote h1{text-align:center;font:800 italic 30px 'Barlow Condensed',sans-serif;color:#ffd83d;margin:10px 0 14px;text-shadow:2px 2px 0 #000}
+.remote h2{font:700 18px 'Barlow Condensed',sans-serif;color:#8fe6ff;margin:18px 0 8px}
+.rm-logo{display:flex;justify-content:center;--u:3.4px}
+.remote button{font:700 18px 'Barlow Condensed',sans-serif;color:#fff;background:linear-gradient(180deg,#2d52d6,#162a92);border:2px solid #8ea6ff;border-radius:10px;padding:14px 8px;cursor:pointer;touch-action:manipulation}
+.remote button:active{transform:scale(.97);border-color:#ffd83d}
+.rm-pad{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px} .rm-pad button{font-size:26px;padding:22px 8px} .rm-pad .big{background:linear-gradient(180deg,#ffb547,#9a3412);border-color:#ffd9a0}
+.rm-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.rm-city{display:flex;gap:8px} .rm-city input{flex:1;min-width:0;font:600 18px 'Barlow Condensed',sans-serif;padding:12px;background:#0d1550;color:#fff;border:2px solid #5c74e6;border-radius:10px}
+.rm-status{text-align:center;min-height:24px;margin-top:16px;color:#8ff07a;font-size:18px}
