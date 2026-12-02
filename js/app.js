@@ -7,6 +7,7 @@
 
 const $  = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// Escape text for safe use inside HTML.
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const store = {
   get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } },
@@ -55,31 +56,41 @@ const COND = {
   80:'Showers',81:'Rain Showers',82:'Heavy Showers',85:'Snow Showers',86:'Heavy Snow Showers',
   95:'Thunderstorms',96:'T-Storms & Hail',99:'Severe T-Storms',
 };
+// Plain-language name for a WMO weather code (translated when Spanish is on).
 const cond = c => { const s = COND[c] ?? '—'; return settings.lang === 'es' && typeof ES !== 'undefined' && ES[s] ? ES[s] : s; };
+// Wind direction in degrees -> 16-point compass label (N, NNE, ...).
 const compass = d => ['N','NNE','NE','ENE','E','ESE','SE','SSE','S','SSW','SW','WSW','W','WNW','NW','NNW'][Math.round(d / 22.5) % 16];
 const COMPASS_WORDS = { N:'north',NNE:'north-northeast',NE:'northeast',ENE:'east-northeast',E:'east',ESE:'east-southeast',SE:'southeast',SSE:'south-southeast',S:'south',SSW:'south-southwest',SW:'southwest',WSW:'west-southwest',W:'west',WNW:'west-northwest',NW:'northwest',NNW:'north-northwest' };
 const imp = () => settings.units === 'imperial';
 const spdUnit = () => imp() ? 'mph' : 'km/h';
+// Format a temperature for display ("72°"), or "--°" when missing.
 const T = v => v == null ? '--°' : Math.round(v) + '°';
 const R = v => Math.round(v);
 const icon = (c, d) => Icons.html(c, d);
+// "2026-12-01T14:05" -> "2:05 pm" (the time is already local to the forecast place).
 function clock12(iso){
   let [h, m] = iso.slice(11, 16).split(':').map(Number);
   const ap = h >= 12 ? 'pm' : 'am'; h = h % 12 || 12;
   return `${h}:${String(m).padStart(2, '0')} ${ap}`;
 }
+// Short hour label for the hourly strip: "3 PM", "NOON", "MID".
 function hourLabel(iso){
   const h0 = +iso.slice(11, 13);
   if (h0 === 0) return 'MID'; if (h0 === 12) return 'NOON';
   return (h0 % 12 || 12) + (h0 >= 12 ? ' PM' : ' AM');
 }
+// Weekday name for an ISO date, short ("Tue") or long ("Tuesday").
 const dayName = (iso, long) => { const s = new Date(iso.slice(0, 10) + 'T12:00').toLocaleDateString(settings.lang === 'es' ? 'es-US' : 'en-US', { weekday: long ? 'long' : 'short' }); return s.charAt(0).toUpperCase() + s.slice(1).replace('.', ''); };
+// Seconds -> "9h 12m".
 const fmtDur = s => s == null ? '--' : `${Math.floor(s / 3600)}h ${Math.round((s % 3600) / 60)}m`;
+// Intl option that formats times in the forecast location's time zone.
 const tzOpt = () => state.wx?.timezone ? { timeZone: state.wx.timezone } : {};
+// Format a timestamp as "Tue 3:45 PM" in the forecast location's time zone.
 function fmtWhen(iso){
   try{ return new Date(iso).toLocaleString('en-US', { ...tzOpt(), weekday:'short', hour:'numeric', minute:'2-digit' }); }
   catch{ return new Date(iso).toLocaleString(); }
 }
+// Great-circle distance between two points, in kilometers.
 function km(lat1, lon1, lat2, lon2){
   const r = Math.PI / 180, a = Math.sin((lat2 - lat1) * r / 2) ** 2 +
     Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.sin((lon2 - lon1) * r / 2) ** 2;
@@ -99,23 +110,31 @@ function locNow(){
 }
 const toF = v => imp() ? v : v * 9 / 5 + 32;          // thresholds below are in °F whatever the display units
 const fromF = v => imp() ? v : (v - 32) * 5 / 9;      // climate records arrive in °F
+// Hour label as the narrator should say it ("noon", "midnight", "3 PM").
 const hourSay = iso => hourLabel(iso).replace('MID', 'midnight').replace('NOON', 'noon');
+// The town name alone, for narration ("Gordon" from "Gordon, Wisconsin").
 const placeShort = () => state.loc.name === 'Your Location' ? 'your location' : state.loc.name.split(',')[0];
 const locKey = (l = state.loc) => `${(+l.lat).toFixed(2)},${(+l.lon).toFixed(2)}`;
+// Closest city in the built-in city list (also tells us the country).
 function nearestCity(lat = state.loc.lat, lon = state.loc.lon){
   let best = null;
   for (const c of CITIES){ const d = km(lat, lon, c.lat, c.lon); if (!best || d < best.d) best = { ...c, d }; }
   return best;
 }
+// Is the location in the U.S.? (Many NOAA/NWS feeds only cover the U.S.)
 const inUS = () => { const n = nearestCity(); return n && n.country === 'US' && n.d < 700; };
+// Is the location in the lower 48 states? (National U.S. maps only cover these.)
 const inLower48 = () => inUS() && state.loc.lat > 24 && state.loc.lat < 50 && state.loc.lon > -126 && state.loc.lon < -66;
+// Shorten text to n characters at a word boundary, adding "…".
 function trim(s, n){ s = String(s || '').replace(/\s+\n/g, '\n').trim(); return s.length > n ? s.slice(0, n).replace(/\s+\S*$/, '') + '…' : s; }
 
+// Fetch JSON with a timeout; throws on HTTP errors so the scheduler can back off.
 async function getJSON(url, ms = 20000){
   const r = await fetch(url, { signal: AbortSignal.timeout ? AbortSignal.timeout(ms) : undefined });
   if (!r.ok) throw new Error(`HTTP ${r.status} ${url}`);
   return r.json();
 }
+// Open-Meteo unit parameters for the current °F/°C setting.
 function unitParams(){
   return { temperature_unit: imp() ? 'fahrenheit' : 'celsius', wind_speed_unit: imp() ? 'mph' : 'kmh' };
 }
@@ -140,6 +159,7 @@ async function fetchWeather(loc){
     throw e;
   }
 }
+// Air quality and pollen (Open-Meteo Air Quality).
 async function fetchAQ(loc){
   const j = await getJSON('https://air-quality-api.open-meteo.com/v1/air-quality?' + new URLSearchParams({
     latitude: loc.lat, longitude: loc.lon, timezone: 'auto',
@@ -147,6 +167,7 @@ async function fetchAQ(loc){
   }));
   return j.current?.us_aqi == null ? null : j.current;
 }
+// Waves and water temperature; null for inland places with no marine data.
 async function fetchMarine(loc){
   const j = await getJSON('https://marine-api.open-meteo.com/v1/marine?' + new URLSearchParams({
     latitude: loc.lat, longitude: loc.lon, timezone: 'auto', forecast_days: 1,
@@ -157,6 +178,7 @@ async function fetchMarine(loc){
   return j.current?.wave_height == null ? null : j;
 }
 const SEV = { Extreme:0, Severe:1, Moderate:2, Minor:3, Unknown:4 };
+// Active NWS alerts for the location (U.S. only).
 async function fetchAlerts(loc){
   const j = await getJSON(`https://api.weather.gov/alerts/active?point=${(+loc.lat).toFixed(4)},${(+loc.lon).toFixed(4)}`);
   return (j.features || [])
@@ -164,11 +186,13 @@ async function fetchAlerts(loc){
     .filter(a => a.status === 'Actual')
     .sort((a, b) => (SEV[a.severity] ?? 5) - (SEV[b.severity] ?? 5));
 }
+// Tornado, severe thunderstorm and flash flood warnings (plus tornado and severe watches) nationwide, drawn on the radar.
 async function fetchNationalWarnings(){
   const ev = ['Tornado Warning','Severe Thunderstorm Warning','Flash Flood Warning','Tornado Watch','Severe Thunderstorm Watch'];
   const j = await getJSON('https://api.weather.gov/alerts/active?status=actual&event=' + encodeURIComponent(ev.join(',')));
   return { type:'FeatureCollection', features: (j.features || []).filter(f => f.geometry) };
 }
+// NWS worded forecast ("Tonight: Mostly clear...") and the place name for "Your Location".
 async function fetchNwsText(loc){
   const p = await getJSON(`https://api.weather.gov/points/${(+loc.lat).toFixed(4)},${(+loc.lon).toFixed(4)}`);
   const f = await getJSON(p.properties.forecast);
@@ -182,7 +206,9 @@ async function fetchNwsText(loc){
    (Atlantic AT1-5, East Pacific EP1-5, Central Pacific CP1-5); a slot's forecast-points layer is empty unless a storm is active. */
 const NHC = 'https://mapservices.weather.noaa.gov/tropical/rest/services/tropical/NHC_tropical_weather/MapServer/';
 const NHC_SLOTS = Array.from({ length:15 }, (_, k) => ({ id: 6 + 26 * k, basin: ['AT', 'EP', 'CP'][Math.floor(k / 5)] }));
+// Query one layer of the National Hurricane Center map service as GeoJSON.
 const nhcQuery = id => getJSON(`${NHC}${id}/query?` + new URLSearchParams({ where:'1=1', outFields:'*', f:'geojson' }));
+// Active tropical storms from NHC: position, winds, track and cone.
 async function fetchTropical(){
   const res = [];   // a few at a time, to be gentle on the hurricane center's server
   for (let k = 0; k < NHC_SLOTS.length; k += 5)
@@ -211,6 +237,7 @@ async function acisStation(loc){
   if (st) store.set(k, { st, at: Date.now() });
   return st;
 }
+// Search nearby stations, preferring ones still reporting with records back to 1995 or earlier.
 async function acisStationLive(loc){
   const today = Date.now();
   for (const r of [0.35, 0.8, 1.5]){
@@ -226,6 +253,7 @@ async function acisStationLive(loc){
   }
   return null;
 }
+// Record highs/lows and 30-year normals for today and tomorrow from ACIS.
 async function fetchClimateLive(loc){
   const n = locNow(), pad = v => String(v).padStart(2, '0');
   const t1 = new Date(Date.UTC(n.y, n.m - 1, n.d + 1));
@@ -246,7 +274,9 @@ async function fetchClimateLive(loc){
   const name = st.name.toLowerCase().replace(/\b\w/g, c => c.toUpperCase()).replace(/\bAp\b/, 'Airport');
   return { station: name, since: st.start, md: md0, days };
 }
+// Climate records, cached for 12 hours per place and date.
 const fetchClimate = loc => { const n = locNow(); return cached(`clim-${locKey(loc)}-${n.m}-${n.d}`, 12 * 3600e3, () => fetchClimateLive(loc)); };
+// One Open-Meteo request for many points at once (returns one result per point).
 async function multiFetch(points, extra){
   const p = new URLSearchParams({
     latitude: points.map(c => c.lat).join(','), longitude: points.map(c => c.lon).join(','),
@@ -255,6 +285,7 @@ async function multiFetch(points, extra){
   const j = await getJSON('https://api.open-meteo.com/v1/forecast?' + p);
   return Array.isArray(j) ? j : [j];
 }
+// Choose well-spread nearby cities for the regional map, widening the search radius if too few are close.
 function pickRegional(lat, lon){
   const cand = CITIES.map(c => ({ ...c, d: km(lat, lon, c.lat, c.lon) })).filter(c => c.d > 25).sort((a, b) => a.d - b.d);
   let picks = [];
@@ -277,14 +308,18 @@ async function cached(key, maxAge, fn){
   try{ const v = await fn(); const at = Date.now(); store.set(k, { at, v }); return { v, at, stale: false }; }
   catch(e){ if (c) return { v: c.v, at: c.at, stale: true, err: e }; throw e; }
 }
+// Current conditions at the regional cities (cached 20 minutes).
 const fetchRegional = loc => cached(`reg-${locKey(loc)}-${settings.units}`, 20 * 60e3, () => fetchRegionalLive(loc));
+// Tomorrow's forecast for the travel cities (cached 1 hour).
 const fetchTravel = () => cached(`travel-${inUS() ? 'us' : 'world'}-${settings.units}`, 60 * 60e3, fetchTravelLive);
+// Uncached regional fetch; null when there aren't enough cities nearby.
 async function fetchRegionalLive(loc){
   const picks = pickRegional(loc.lat, loc.lon);
   if (picks.length < 3) return null;
   const data = await multiFetch(picks, { current: 'temperature_2m,weather_code,is_day' });
   return picks.map((c, i) => ({ ...c, cur: data[i].current }));
 }
+// Uncached travel fetch: U.S. cities at home, world cities elsewhere.
 async function fetchTravelLive(){
   const list = CITIES.filter(c => c.travel & (inUS() ? 1 : 2));
   const data = await multiFetch(list, { daily: 'weather_code,temperature_2m_max,temperature_2m_min', forecast_days: 2 });
@@ -334,10 +369,12 @@ const SOURCES = {
 const health = {};   // name -> { ok, at, err, errAt, fails, nextTry, busy, stale }
 let locSeq = 0;      // bumps when the location or units change, so old results are thrown away
 let renderQueued = false;
+// Redraw everything once, shortly after a burst of data arrives.
 function queueRender(){
   if (renderQueued) return; renderQueued = true;
   setTimeout(() => { renderQueued = false; renderAll(); openRequestedSeg(); }, 60);
 }
+// Should this data source be fetched now? (Skips busy, fresh, or backing-off sources.)
 function due(name, force){
   const h = health[name], now = Date.now();
   if (!h) return true;
@@ -346,6 +383,7 @@ function due(name, force){
   if (h.nextTry && now < h.nextTry) return false;          // backing off after a failure
   return !h.ok || now - h.at >= SOURCES[name].every;      // fresh enough? skip
 }
+// Fetch one source, record its health, apply the result, then queue a redraw. Results for an old location are dropped.
 function run(name, fetcher, apply){
   const seq = locSeq, h = health[name] ||= { fails:0 };
   h.busy = seq;
@@ -364,11 +402,13 @@ function run(name, fetcher, apply){
     console.warn(name, e);
   });
 }
+// Record a failure and back off: 1, 2, 4… up to 30 minutes before trying again.
 function fail(h, e){
   h.ok = false; h.fails++; h.errAt = Date.now();
   h.err = String(e?.message || e).replace(/https?:\/\/\S+/, '').trim() || 'request failed';
   h.nextTry = Date.now() + Math.min(30, 2 ** (h.fails - 1)) * 60e3;
 }
+// Forget every source's status (after a location or units change) so all refetch.
 function resetHealth(){ for (const k of Object.keys(health)) if (k !== 'radar') delete health[k]; }
 
 /* Fetch whatever is due. force = fetch everything now (new location, units, back online). */
@@ -439,8 +479,10 @@ function refreshNow(reason, resetBackoff){
 
 /* ================= rendering ================= */
 function showOverlay(msg){ const o = $('#overlay'); o.textContent = msg; o.hidden = false; }
+// Hide the "Tuning in…" message.
 function hideOverlay(){ $('#overlay').hidden = true; }
 
+// Redraw every screen from the current data, then refresh the one on screen in place.
 function renderAll(){
   if (!state.wx) return;
   updateSub();
@@ -454,6 +496,7 @@ function renderAll(){
   if (state.segId) showSegment(currentSeg() || buildRotation()[0], true); // refresh dynamic bits in place
 }
 
+// Current Conditions screen.
 function renderCurrent(){
   const c = state.wx.current;
   document.body.classList.toggle('night', !c.is_day);
@@ -472,6 +515,7 @@ function renderCurrent(){
   $('#curRows').innerHTML = rows.map(([k, v]) => `<div class="row"><span class="k">${k}:</span><span>${v}</span></div>`).join('');
 }
 
+// One page of the Weather Alert screen.
 function renderAlert(i){
   const a = state.alerts[i]; if (!a) return;
   const n = Math.min(state.alerts.length, 3);
@@ -485,6 +529,7 @@ function renderAlert(i){
     </div>`;
 }
 
+// Up to three Local Forecast pages: NWS text in °F, or text built from the forecast data.
 function localFcPages(){
   if (imp() && state.nwsText?.length) return state.nwsText.slice(0, 3); // NWS text is always °F / mph
   const d = state.wx.daily, pages = [];
@@ -500,6 +545,7 @@ function localFcPages(){
   }
   return pages;
 }
+// One page of the Local Forecast screen.
 function renderLocalFc(i){
   const pages = localFcPages(), p = pages[i] || pages[0];
   $('#fcText').innerHTML = `<div class="fc-name">${esc(p.name)}</div>
@@ -508,12 +554,14 @@ function renderLocalFc(i){
   $('#fcSrc').textContent = imp() && state.nwsText?.length ? 'National Weather Service forecast' : '';
 }
 
+// Index of the current hour in the hourly forecast arrays.
 function currentHourIndex(){
   const h = state.wx.hourly.time, now = state.wx.current.time.slice(0, 13);
   const i = h.findIndex(t => t.slice(0, 13) >= now);
   return i < 0 ? 0 : i;
 }
 
+// Hourly Forecast screen: 8 columns, two hours apart.
 function renderHourly(){
   const h = state.wx.hourly, start = currentHourIndex();
   let html = '';
@@ -540,6 +588,7 @@ function graphLayout(){
   const H = 500, W = Math.round(Math.min(2200, Math.max(620, w > 50 && hh > 50 ? H * w / hh : 900)));
   Object.assign(G, { W, H, L:72, Rt:W - 26, TT:52, TB:306, PT:388, PB:476 });
 }
+// 48-Hour Outlook graph: temperature line and chance-of-precipitation bars.
 function renderGraph(){
   graphLayout();
   const h = state.wx.hourly, s = currentHourIndex();
@@ -619,6 +668,7 @@ function renderGraph(){
   svg.querySelector('#ghit').addEventListener('mouseleave', () => { tip.style.display = 'none'; gx.setAttribute('visibility', 'hidden'); });
 }
 
+// Extended Forecast screen (today plus 4 days).
 function renderExtended(){
   const d = state.wx.daily;
   let html = '';
@@ -642,6 +692,7 @@ function weekendDays(){
   return sat && sun ? [sat.i, sun.i] : null;
 }
 const SNOW_CODES = [71, 73, 75, 77, 85, 86];
+// Plain-language verdict for "Your Weekend": snow, a soggy weekend, or which day is the better one.
 function weekendVerdict([a, b]){
   const d = state.wx.daily;
   const info = i => ({ p: d.precipitation_probability_max[i] ?? 0, hi: toF(d.temperature_2m_max[i]), code: d.weather_code[i] });
@@ -658,6 +709,7 @@ function weekendVerdict([a, b]){
   if (A.code >= 95 || B.code >= 95) msg += ' Watch for thunderstorms.';
   return msg;
 }
+// Your Weekend screen.
 function renderWeekend(){
   const days = weekendDays(); if (!days) return;
   const d = state.wx.daily;
@@ -672,6 +724,7 @@ function renderWeekend(){
 
 /* ---- forecaster-style storyline, built from the hourly and daily data ---- */
 function precipWord(c){ return SNOW_CODES.includes(c) ? 'Snow' : c >= 95 ? 'Thunderstorms' : c >= 51 && c <= 57 ? 'Drizzle' : 'Rain'; }
+// A sentence about what's coming next (rain ending, snow starting, big temperature change) for narration and the crawl.
 function storyline(){
   const w = state.wx, c = w.current, d = w.daily, h = w.hourly, s = currentHourIndex(), out = [];
   const pp = k => h.precipitation_probability[s + k] ?? 0, today = h.time[s].slice(0, 10);
@@ -701,12 +754,15 @@ function storyline(){
 
 /* ---- holidays (crawl greeting) and seasonal decorations ---- */
 const nthWd = (y, m, wd, n) => 1 + (wd - new Date(Date.UTC(y, m - 1, 1)).getUTCDay() + 7) % 7 + (n - 1) * 7;
+// Day of the month of the last given weekday in a month (e.g. Memorial Day).
 function lastWd(y, m, wd){ const last = new Date(Date.UTC(y, m, 0)); return last.getUTCDate() - (last.getUTCDay() - wd + 7) % 7; }
+// Easter Sunday for a year (anonymous Gregorian algorithm).
 function easter(y){
   const a = y % 19, b = Math.floor(y / 100), c = y % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
   const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
   return [Math.floor((h + l - 7 * m + 114) / 31), ((h + l - 7 * m + 114) % 31) + 1];
 }
+// Today's holiday, if any, for decorations and greetings.
 function holiday(){
   const { y, m, d } = locNow(), us = inUS(), md = m * 100 + d, tg = nthWd(y, 11, 4, 4), [em, ed] = easter(y);
   const list = [
@@ -721,6 +777,7 @@ function holiday(){
   if (m === 12 && d < 24) return `Only ${25 - d} days until Christmas!`;
   return null;
 }
+// Current season name for the seasonal decorations.
 function seasonNow(){
   const q = params.get('season'); if (q !== null) return q;
   if (!settings.season) return '';
@@ -731,6 +788,7 @@ function seasonNow(){
   return '';
 }
 let seasonShown = null;
+// Turn seasonal/holiday decorations on or off.
 function applySeason(){
   const sn = seasonNow(); if (sn === seasonShown) return; seasonShown = sn;
   document.body.dataset.season = sn;
@@ -748,6 +806,7 @@ function applySeason(){
   }
 }
 
+// Travel Forecast screen.
 function renderTravel(){
   const t = state.travel; if (!t) return;
   const rows = t.rows.map(r => `<div class="trow">
@@ -759,8 +818,11 @@ function renderTravel(){
 }
 
 const AQI = [[50,'Good','#3ccf4e'],[100,'Moderate','#ffe14a'],[150,'Unhealthy for Sensitive Groups','#ff9a1f'],[200,'Unhealthy','#ff3b30'],[300,'Very Unhealthy','#a64dff'],[500,'Hazardous','#8b1a3a']];
+// U.S. AQI category for a value: [upper limit, label, color].
 function aqiCat(v){ return AQI.find(c => v <= c[0]) || AQI[AQI.length - 1]; }
+// Pollen count -> None / Low / Moderate / High / Very High.
 function pollenLevel(v){ return v < 1 ? 'None' : v < 20 ? 'Low' : v < 50 ? 'Moderate' : v < 150 ? 'High' : 'Very High'; }
+// Air Quality screen.
 function renderAirQ(){
   const a = state.aq; if (!a) return;
   const v = R(a.us_aqi), cat = aqiCat(v), ci = AQI.indexOf(cat);
@@ -783,6 +845,7 @@ function renderAirQ(){
     <div class="panel side-rows">${rows}${pollenHTML}</div>`;
 }
 
+// Marine Forecast screen (with tides when a station is nearby).
 function renderMarine(){
   const m = state.marine; if (!m) return;
   const c = m.current, lu = imp() ? 'ft' : 'm';
@@ -801,11 +864,13 @@ function renderMarine(){
     <div class="panel side-rows">${rows.map(([k, v]) => `<div class="row"><span class="k">${k}:</span><span>${v}</span></div>`).join('')}</div>`;
 }
 
+// Moon phase from 0 (new) to 1, from the date.
 function moonPhase(date = new Date()){
   const ref = Date.UTC(2000, 0, 6, 18, 14), syn = 29.530588853;
   const days = (date - ref) / 864e5;
   return ((days % syn) + syn) % syn / syn;
 }
+// Phase name for a moon phase value.
 function moonName(p){
   if (p < 0.03 || p > 0.97) return 'New Moon';
   if (p < 0.22) return 'Waxing Crescent'; if (p < 0.28) return 'First Quarter';
@@ -813,6 +878,7 @@ function moonName(p){
   if (p < 0.72) return 'Waning Gibbous';  if (p < 0.78) return 'Last Quarter';
   return 'Waning Crescent';
 }
+// Moon drawing with the lit part shaded for the phase.
 function moonSVG(p){
   const r = 30, cx = 32, cy = 32, top = `${cx} ${cy - r}`, bot = `${cx} ${cy + r}`;
   const rx = Math.abs(Math.cos(2 * Math.PI * p)) * r;
@@ -822,12 +888,14 @@ function moonSVG(p){
   return `<svg viewBox="0 0 64 64" style="filter:drop-shadow(3px 3px 0 rgba(0,0,0,.6))">
     <circle cx="${cx}" cy="${cy}" r="${r}" fill="#1a1f4a" stroke="#6f7bbd" stroke-width="1.5"/><path d="${lit}" fill="#fff6c8"/></svg>`;
 }
+// UV index -> Low / Moderate / High / Very High / Extreme.
 const uvLabel = u => u < 3 ? 'Low' : u < 6 ? 'Moderate' : u < 8 ? 'High' : u < 11 ? 'Very High' : 'Extreme';
 /* today's climate data, only if it is for today's date at the location */
 function climateNow(){
   const cl = state.climate, n = locNow();
   return cl && cl.days && cl.md === `${String(n.m).padStart(2, '0')}-${String(n.d).padStart(2, '0')}` ? cl : null;
 }
+// Almanac rows for record highs/lows and normals.
 function climateRows(){
   const cl = climateNow(); if (!cl) return '';
   const rec = r => r?.[0] == null ? '--' : `${T(fromF(r[0]))}<small>${esc(r[1] || '')}</small>`;
@@ -838,11 +906,13 @@ function climateRows(){
     <span class="k">Record High:</span><span class="v">${rec(a.recHi)}</span><span class="v">${rec(b.recHi)}</span>
     <span class="k">Record Low:</span><span class="v">${rec(a.recLo)}</span><span class="v">${rec(b.recLo)}</span>`;
 }
+// Almanac rows for morning and evening golden hour.
 function goldenRows(){
   try{ const a = goldenHours(0), b = goldenHours(1);
     return `<span class="k">Golden hour AM:</span><span class="v gh">${ghFmt(a.am)}</span><span class="v gh">${ghFmt(b.am)}</span>
       <span class="k">Golden hour PM:</span><span class="v gh">${ghFmt(a.pm)}</span><span class="v gh">${ghFmt(b.pm)}</span>`; }catch{ return ''; }
 }
+// Slowly scroll a long list (rivers, airports) over a screen's duration.
 function scrollList(sel, dur){
   const box = $(sel); if (!box) return null;
   const rows = box.querySelectorAll('.rv-row'); if (!rows.length) return null;
@@ -852,6 +922,7 @@ function scrollList(sel, dur){
   raf = requestAnimationFrame(step);
   return () => { cancelAnimationFrame(raf); box.scrollTop = 0; };
 }
+// Almanac screen: sunrise/sunset, daylight, moon, records and normals.
 function renderAlmanac(){
   const d = state.wx.daily;
   $('#almGrid').innerHTML = `
@@ -868,6 +939,7 @@ function renderAlmanac(){
     <div class="ex">UV Index Today: <b>${R(uv)} ${uvLabel(uv)}</b></div>`;
 }
 
+// Build the scrolling text at the bottom of the screen.
 function renderCrawl(){
   const c = state.wx.current, d = state.wx.daily;
   const parts = [], el = $('#crawl');
@@ -914,6 +986,7 @@ function renderCrawl(){
 /* New crawl text waits until the current pass has scrolled off, so the crawl never jumps mid-sentence.
    It changes right away only when it must: first show, a new location or units, or a severe warning. */
 let crawlNow = '', crawlNext = null, crawlKey = '';
+// Change the crawl text, waiting for the current pass to finish so it doesn't jump.
 function setCrawl(html, immediate){
   html = translateCrawl(html);
   const key = locKey() + settings.units;
@@ -922,6 +995,7 @@ function setCrawl(html, immediate){
   if (immediate || !crawlNow){ applyCrawl(html); return; }
   crawlNext = html;
 }
+// Put new text in the crawl now.
 function applyCrawl(html){
   crawlNow = html; crawlNext = null;
   $('#crawl').innerHTML = html;
@@ -944,6 +1018,7 @@ function fitCrawl(restart){
 
 /* ================= clock ================= */
 let lastTick = Date.now();
+// Update the on-screen clock every second (and check "Local on the 8s").
 function tickClock(){
   const now = new Date();
   // a big gap between ticks means the computer was asleep: everything is out of date
@@ -958,6 +1033,7 @@ function tickClock(){
 
 /* "Local on the 8s": at :08, :18, :28 … past the hour, restart the local forecast from the top. */
 let last8 = -1;
+// At :08, :18, :28… restart the local forecast, like the classic channels.
 function checkOn8s(){
   if (!settings.on8s || !state.wx || typeof introDone === 'undefined' || !introDone || state.paused) return;
   const n = locNow(); if (n.min % 10 !== 8 || n.s > 4) return;
@@ -969,8 +1045,10 @@ function checkOn8s(){
 
 /* ================= severe weather alarm ================= */
 const SEVERE_RE = /Tornado (Warning|Emergency)|Severe Thunderstorm Warning|Flash Flood (Warning|Emergency)|Extreme Wind Warning|Hurricane Warning|Storm Surge Warning|Tsunami Warning|Blizzard Warning/;
+// Alerts dangerous enough to take over the screen.
 const severeAlerts = () => state.alerts.filter(a => SEVERE_RE.test(a.event || ''));
 const seenAlerts = new Set(store.get('sw24.seenAlerts') || []);
+// A fake tornado warning for testing the alert screen (?testalert in the address).
 const testAlert = () => ({ id:'sw24-test', event:'Tornado Warning', severity:'Extreme', status:'Actual',
   headline:'TEST — this is only a test of the SkyWatch 24 warning display', areaDesc:`${state.loc.name} (TEST ONLY)`,
   description:'THIS IS A TEST. No warning is in effect. When a real tornado or severe thunderstorm warning is issued for your location, SkyWatch 24 sounds an alarm, jumps to this screen and turns the crawl red until the warning ends.',
@@ -995,6 +1073,7 @@ const Alarm = (() => {
   }
   return { play };
 })();
+// Switch into or out of severe-weather mode and sound the alarm for new warnings.
 function checkSevere(){
   const sev = severeAlerts();
   if (!sev.length && document.body.classList.contains('severe')) document.body.classList.add('severe-was');
@@ -1010,6 +1089,7 @@ function checkSevere(){
 
 /* ================= maps: radar, satellite, regional ================= */
 const ESRI = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/';
+// Add the dark-tinted base map (and optional labels) to a Leaflet map.
 function addBase(m, labels = true){
   L.tileLayer(ESRI + 'World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
     maxZoom:12, className:'basemap', attribution:'Tiles © Esri — Esri, HERE, Garmin, © OpenStreetMap contributors',
@@ -1030,7 +1110,9 @@ const SNOW_STOPS = [[245, 248, 255], [150, 190, 255], [112, 72, 222]];
    - very light echoes (drizzle, flurries, mist): a see-through tan.
    We paint snow white → blue → violet, rain green → red, and the tan as the lightest shade of whichever is around it. */
 const isSnowPx = (r, g, b) => b === 255 && ((g >= 235 && r >= 150 && r < g) || (g - r >= 50 && g - r <= 72));
+// RainViewer paints very light echoes tan; spot those pixels.
 const isTanPx = (r, g, b) => r >= g && g >= b && r - b >= 8;
+// Repaint a RainViewer tile into the classic rain colors and the white-blue-violet snow scale.
 function recolorRadar(d, size){
   // pass 1: a soft "how much snow is around here" map (box blur of the snow pixels, radius 6 px)
   const N = size * size, snow = new Float32Array(N), tmp = new Float32Array(N), R = Math.round(size / 36), W = 2 * R + 1;
@@ -1060,10 +1142,12 @@ function recolorRadar(d, size){
     }
   }
 }
+// Color along the snow scale for t from 0 (light) to 1 (heavy).
 function snowAt(t){
   const [a, b, u] = t < 0.5 ? [SNOW_STOPS[0], SNOW_STOPS[1], t * 2] : [SNOW_STOPS[1], SNOW_STOPS[2], (t - 0.5) * 2];
   return [0, 1, 2].map(i => Math.round(a[i] + (b[i] - a[i]) * u));
 }
+// Snow color for a RainViewer snow pixel, from its red channel (lighter red = lighter snow).
 function snowColor(r){
   const t = Math.max(0, Math.min(1, (213 - r) / 192)); // r 213 = lightest snow, ~21 = heaviest
   const [a, b, u] = t < 0.5 ? [SNOW_STOPS[0], SNOW_STOPS[1], t * 2] : [SNOW_STOPS[1], SNOW_STOPS[2], (t - 0.5) * 2];
@@ -1073,6 +1157,7 @@ function snowColor(r){
    reports a CORS error). This keeps us well under the limit, waits instead of retrying when refused, and never
    lets retries snowball. Every tile request goes through rvGate(). */
 const RV = { perMin: 400, sent: [], coolUntil: 0, errs: [], queue: [], timer: null, have: new Map() };   // have: tiles already downloaded (the browser keeps them)
+// Send queued radar tile requests without passing the per-minute budget.
 function rvPump(){
   clearTimeout(RV.timer); RV.timer = null;
   const now = Date.now();
@@ -1089,12 +1174,14 @@ function rvPump(){
   }
   updateRadarBusy();
 }
+// Queue a radar tile request; tiles already in the browser cache skip the queue.
 function rvGate(go, url){
   const job = { go, cancelled:false };
   if (url) RV.lastUrl = url;
   if (url && RV.have.has(url) && Date.now() - RV.have.get(url) < 30 * 60e3){ go(); return job; }   // served from the browser's cache: free
   RV.queue.push(job); rvPump(); return job;
 }
+// Count refused tiles; several at once means rate-limited, so pause radar downloads.
 function rvFailed(){
   const now = Date.now();
   RV.errs = RV.errs.filter(t => now - t < 15e3); RV.errs.push(now);
@@ -1116,7 +1203,9 @@ function rvProbe(){
 function rvHealNow(){
   for (const set of [anim.sets.radar]) set.layers.forEach(l => { if (l._map && l._errors){ l._healing = false; l.redraw(); } });
 }
+// Are radar downloads paused after being rate-limited?
 const rvCooling = () => Date.now() < RV.coolUntil;
+// Show or hide the "Radar is busy" message.
 function updateRadarBusy(){
   const m = $('#radarMsg'); if (!m || anim.mode !== 'radar' || state.segEl !== 'radar') return;
   const any = anim.sets.radar.layers.some(frameOK);
@@ -1156,6 +1245,7 @@ const RetroRadar = L.GridLayer.extend({
 });
 
 const SAT_LAYER = { 'GOES-East':'GOES-East_ABI_Band13_Clean_Infrared', 'GOES-West':'GOES-West_ABI_Band13_Clean_Infrared', 'Himawari':'Himawari_AHI_Band13_Clean_Infrared' };
+// Which satellite covers this longitude (GOES-East, GOES-West, Himawari), or null.
 function satSource(lon = state.loc.lon){
   if (lon >= -100 && lon < -20) return 'GOES-East';
   if (lon < -100) return 'GOES-West';
@@ -1166,12 +1256,14 @@ function satSource(lon = state.loc.lon){
 let map, homeMarker, warnLayer, natWarnLayer, map2, obsLayer, lightningLayer, tropLayer;
 const anim = { mode:'radar', sets:{ radar:{ layers:[], times:[] }, sat:{ layers:[], times:[], key:null } }, idx:0, playing:true, hold:0, wait:0 };
 
+// Polygon colors for warnings on the radar (tornado red, severe yellow, flood green, watches dashed).
 function warnStyle(f){
   const e = f.properties.event || '';
   const color = /Tornado Warning/.test(e) ? '#ff2b2b' : /Severe Thunderstorm Warning/.test(e) ? '#ffd400'
     : /Flood/.test(e) ? '#33ff77' : /Watch/.test(e) ? '#ff8ad8' : '#ff8c1a';
   return { color, weight: /Watch/.test(e) ? 1.5 : 2.5, fillColor: color, fillOpacity: /Watch/.test(e) ? 0.06 : 0.15, dashArray: /Watch/.test(e) ? '6 5' : null };
 }
+// Create the radar map and the second map used by the regional and national screens.
 function initMaps(){
   map = L.map('map', { zoomControl:false, zoomSnap:0.25 }).setView([state.loc.lat, state.loc.lon], 7);
   addBase(map);
@@ -1193,11 +1285,13 @@ function initMaps(){
   addBase(map2, false); // our own city markers replace the map's labels
   obsLayer = L.layerGroup().addTo(map2);
 }
+// Draw local and national warning polygons on the radar.
 function renderWarnings(){
   warnLayer.clearLayers(); natWarnLayer.clearLayers();
   state.alerts.filter(a => a.geometry).forEach(a => warnLayer.addData({ type:'Feature', geometry:a.geometry, properties:{ event:a.event } }));
   if (state.natWarnings) natWarnLayer.addData(state.natWarnings);
 }
+// Get the latest radar frame list and build one map layer per frame.
 function loadRadar(){
   return run('radar', async () => {
     const j = await getJSON('https://api.rainviewer.com/public/weather-maps.json');
@@ -1239,11 +1333,13 @@ function trackReady(layer){
       }
     });
 }
+// Is a radar/satellite frame on the map and fully loaded?
 const frameOK = l => !!l && !!l._map && l._ready && !l._errors;
 
 /* Load frames one or two at a time, the one on screen first. Asking for every frame at once
    (13 frames x every square) after each zoom or pan is what made frames come up empty. */
 let staggerToken = 0;
+// Resolve when a layer finishes loading, or after ms at most.
 function whenLoaded(l, ms){
   return new Promise(res => {
     if (l._ready && !l._loading) return res();
@@ -1252,9 +1348,11 @@ function whenLoaded(l, ms){
     l.on('load', done);
   });
 }
+// Take every frame except one off the map (used while zooming, to load less).
 function detach(set, keep){
   set.layers.forEach((l, k) => { if (k !== keep && l._map){ map.removeLayer(l); l._ready = false; } });
 }
+// Put frames back on the map two at a time, starting with the one on screen.
 function stagger(set, first){
   const token = ++staggerToken;
   detach(set, first);
@@ -1271,12 +1369,14 @@ function stagger(set, first){
 /* NASA's archive has gaps (some 10-minute images never get published), so probe which times really
    exist before animating — otherwise missing frames flash up as an empty map. */
 const satUrl = (src, t) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${SAT_LAYER[src]}/default/${new Date(t).toISOString().slice(0, 19)}Z/GoogleMapsCompatible_Level6/{z}/{y}/{x}.png`;
+// Tile coordinates covering the location at a zoom level (used to test if imagery exists).
 function probeTile(z){
   const n = 2 ** z, lat = state.loc.lat * Math.PI / 180;
   const x = Math.floor((state.loc.lon + 180) / 360 * n);
   const y = Math.floor((1 - Math.log(Math.tan(lat) + 1 / Math.cos(lat)) / Math.PI) / 2 * n);
   return { z, x: Math.min(n - 1, Math.max(0, x)), y: Math.min(n - 1, Math.max(0, y)) };
 }
+// Build the satellite loop: find which recent frames exist, keep up to 8 spaced 20+ minutes apart.
 async function ensureSat(){
   const src = satSource(), set = anim.sets.sat;
   const key = src + '|' + locKey() + '|' + Math.floor(Date.now() / 600e3);
@@ -1307,11 +1407,13 @@ async function ensureSat(){
     satMsg(set.layers.length ? null : 'Satellite imagery unavailable');
   }
 }
+// Show a message over the satellite map, or hide it with null.
 function satMsg(text){
   const m = $('#radarMsg');
   if (!text){ m.style.display = 'none'; return; }
   if (anim.mode === 'sat'){ m.textContent = text; m.style.display = 'block'; }
 }
+// Switch the radar screen between radar and satellite, and position the map.
 function setMapMode(mode, position){
   anim.mode = mode;
   document.body.classList.toggle('map-sat', mode === 'sat');
@@ -1337,7 +1439,9 @@ function setMapMode(mode, position){
     $('#radarMsg').style.display = set.layers.length ? 'none' : 'block';
   }
 }
+// Match the radar slider to the number of frames.
 function syncScrub(){ const s = $('#radarScrub'); s.max = Math.max(0, anim.sets[anim.mode].layers.length - 1); s.value = anim.idx; }
+// Make frame i the visible one.
 function showFrame(i){
   const set = anim.sets[anim.mode];
   if (set.layers[i] && !set.layers[i]._map) map.addLayer(set.layers[i]);
@@ -1348,6 +1452,7 @@ function showFrame(i){
   const kind = anim.mode === 'sat' ? 'SATELLITE' : (t > Date.now() + 60000 ? 'FUTURECAST' : 'RADAR');
   $('#radarTime').innerHTML = `<small>${kind}</small>${label}`;
 }
+// Advance the radar loop, pausing on the newest frame and skipping frames still loading.
 function stepAnim(){
   if (!anim.playing || state.segEl !== 'radar') return;
   const layers = anim.sets[anim.mode].layers, n = layers.length; if (!n) return;
@@ -1359,10 +1464,12 @@ function stepAnim(){
   if (!frameOK(layers[next]) || next === anim.idx) return;
   anim.hold = 0; anim.idx = next; showFrame(next);
 }
+// Play or pause the radar loop.
 function setPlaying(p){ anim.playing = p; $('#radarPlay').textContent = p ? '❚❚' : '▶'; $('#radarPlay').setAttribute('aria-label', p ? 'Pause animation' : 'Play animation'); }
 $('#radarPlay').onclick = () => setPlaying(!anim.playing);
 $('#radarScrub').oninput = e => { setPlaying(false); anim.idx = +e.target.value; showFrame(anim.idx); };
 
+// Regional cities plus your location, for the regional observations map.
 function obsPoints(){
   const c = state.wx.current;
   return [
@@ -1370,19 +1477,23 @@ function obsPoints(){
     { name: state.loc.name.split(',')[0], lat:state.loc.lat, lon:state.loc.lon, t:c.temperature_2m, code:c.weather_code, day:c.is_day, home:true },
   ];
 }
+// Draw temperature and condition markers on the regional map.
 function renderRegional(){
   obsLayer.clearLayers();
   if (!state.regional) return;
   obsPoints().forEach(p => L.marker([p.lat, p.lon], { interactive:false, icon: L.divIcon({ className:'', iconSize:[0,0],
     html:`<div class="obs${p.home ? ' home' : ''}"><div class="oi icon-wrap">${icon(p.code, p.day)}</div><div class="ot">${T(p.t)}</div><div class="on">${esc(p.name)}</div></div>` }) }).addTo(obsLayer));
 }
+// Zoom the regional map to fit its cities.
 function positionRegional(){
   map2.invalidateSize();
   const pts = obsPoints().map(p => [p.lat, p.lon]);
   const pad = map2.getSize().x * 0.09;
   map2.fitBounds(L.latLngBounds(pts), { paddingTopLeft:[pad, pad * 0.9], paddingBottomRight:[pad, pad * 0.6], animate:false });
 }
+// Center the radar on the location.
 const localView = () => map.setView([state.loc.lat, state.loc.lon], 7, { animate:false });
+// Show the whole country (or a wide area outside the U.S.) on the radar.
 function nationalView(){
   if (inLower48()) map.fitBounds([[24.5, -124.5], [49.2, -67]], { animate:false });
   else map.setView([state.loc.lat, state.loc.lon], 4.5, { animate:false });
@@ -1390,25 +1501,33 @@ function nationalView(){
 /* ---- tropical: storm cone, track and forecast points ---- */
 const TROP_TYPE = { HU:'Hurricane', MH:'Hurricane', TY:'Typhoon', STY:'Super Typhoon', TS:'Tropical Storm', TD:'Tropical Depression',
   STS:'Subtropical Storm', SS:'Subtropical Storm', SD:'Subtropical Depression', PTC:'Potential Tropical Cyclone', PC:'Post-Tropical Cyclone' };
+// Saffir-Simpson category from wind speed in knots (0 = not a hurricane).
 const stormCat = kt => kt >= 137 ? 5 : kt >= 113 ? 4 : kt >= 96 ? 3 : kt >= 83 ? 2 : kt >= 64 ? 1 : 0;
+// "HAYWARD RANGER STA" -> "Hayward Ranger Sta".
 const titleCase = t => String(t || '').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+// Knots -> mph or km/h text.
 const ktWind = kt => imp() ? `${R(kt * 1.15078)} mph` : `${R(kt * 1.852)} km/h`;
+// "Hurricane Milton", "Tropical Storm Ana", etc.
 function stormTitle(st){
   const t = TROP_TYPE[String(st.type).toUpperCase()] || (stormCat(st.wind) ? 'Hurricane' : st.wind >= 34 ? 'Tropical Storm' : 'Tropical Depression');
   return `${t} ${titleCase(st.name)}`;
 }
+// One line about a storm: category, winds, movement.
 function stormLine(st){
   const cat = stormCat(st.wind), dir = isFinite(+st.dir) && st.spd ? `moving ${compass(+st.dir)} at ${ktWind(st.spd)}` : '';
   return [cat ? `Category ${cat}` : '', `winds ${ktWind(st.wind)}`, dir].filter(Boolean).join(', ');
 }
+// Storms to show: all of them in the U.S., otherwise only those within 4,000 km.
 function tropShown(){
   const list = state.tropical || [];
   return inUS() ? list : list.filter(st => km(state.loc.lat, state.loc.lon, st.lat, st.lon) < 4000);
 }
 const PT_COLOR = { M:'#ff3ba8', H:'#ff3b30', S:'#ffd400', D:'#5cc8ff' };
+// Hurricane symbol in the given color.
 const HURR_SVG = (fill) => `<svg viewBox="-12 -12 24 24"><g fill="none" stroke="#000" stroke-width="4.2" stroke-linecap="round"><path d="M-2.5 -3.2C-2 -9 3 -11 8.5 -10"/><path d="M2.5 3.2C2 9 -3 11 -8.5 10"/></g>
   <g fill="none" stroke="${fill}" stroke-width="2.4" stroke-linecap="round"><path d="M-2.5 -3.2C-2 -9 3 -11 8.5 -10"/><path d="M2.5 3.2C2 9 -3 11 -8.5 10"/></g>
   <circle r="4.6" fill="${fill}" stroke="#000" stroke-width="1.4"/><circle r="1.7" fill="#000"/></svg>`;
+// Draw storm cones, tracks and forecast points, and the info box.
 function renderTropical(){
   if (!tropLayer) return;
   tropLayer.clearLayers();
@@ -1429,6 +1548,7 @@ function renderTropical(){
     });
   });
 }
+// Zoom the map to fit the storms (or the outlook areas).
 function tropView(){
   const list = tropShown(), extra = outlookFeatures();
   if (!list.length && !extra.length){ nationalView(); return; }
@@ -1437,6 +1557,7 @@ function tropView(){
   if (!b.isValid()){ nationalView(); return; }
   map.fitBounds(b, { padding:[40, 40], maxZoom:6, animate:false });
 }
+// Zoom the satellite map: the whole U.S. in the lower 48, a regional view elsewhere.
 function satView(){
   if (inLower48()) map.fitBounds([[22, -120], [50, -68]], { animate:false });
   else map.setView([state.loc.lat, state.loc.lon], 5, { animate:false });
@@ -1448,6 +1569,7 @@ const SEG_SRC = { current:'weather', localfc:'weather', hourly:'weather', graph:
   weekend:'weather', tropical:'tropical', daypart:'weather', comfort:'weather', activities:'weather', sky:'weather',
   natmap:'natmap', wind:'wind', aurora:'aurora', quakes:'quakes', snowmap:'weather', spc:'spc', drive:'weather', tenday:'weather', cpc:'cpc', fcheck:'fcheck', winter:'weather',
   story:'weather', favs:'favs', rivers:'rivers', smoke:'aq', frost:'frost', holiday:'airports' };
+// "Updated 3:45 PM" text for the subtitle.
 function fmtStamp(ts){
   const o = { hour:'numeric', minute:'2-digit', ...tzOpt() };
   if (Date.now() - ts > 20 * 3600e3) o.weekday = 'short';
@@ -1460,6 +1582,7 @@ function ageStamp(id){
   if (!m.stale && Date.now() - m.at < SOURCES[name].staleAfter) return '';
   return ` <span class="stamp">⚠ as of ${esc(fmtStamp(m.at))}</span>`;
 }
+// Set the subtitle under the screen title (with an offline/stale notice when needed).
 function updateSub(){
   const s = SEGS.find(x => x.id === state.segId);
   $('#segSub').innerHTML = esc((s && val(s.sub)) || state.loc.name) + (s ? ageStamp(s.id) : '');
@@ -1470,7 +1593,9 @@ function ago(ts){
   const m = Math.round((Date.now() - ts) / 60e3);
   return m < 1 ? 'just now' : m < 60 ? `${m} min ago` : `${Math.floor(m / 60)} h ${m % 60} min ago`;
 }
+// "in 5 min" style countdown for the status panel.
 function until(ts){ const m = Math.ceil((ts - Date.now()) / 60e3); return m <= 0 ? 'now' : `in ${m} min`; }
+// System status panel: every data source, when it last updated, and any errors.
 function renderDiag(){
   const el = $('#diag'); if (!el || el.hidden) return;
   const us = inUS();
@@ -1492,6 +1617,7 @@ function renderDiag(){
     <p>${esc(state.loc.name)} (${state.loc.lat.toFixed(3)}, ${state.loc.lon.toFixed(3)}) · ${imp() ? 'Imperial' : 'Metric'} ·
       ${navigator.onLine ? 'Online' : '<b class="bad">Offline</b>'} · ${buildRotation().length} segments in rotation</p>`;
 }
+// Open or close the status panel (D key).
 function toggleDiag(){
   const el = $('#diag'); el.hidden = !el.hidden; renderDiag();
 }
@@ -1607,18 +1733,23 @@ const SEGS = [
       return `Sunrise tomorrow is at ${clock12(d.sunrise[1])}, and sunset at ${clock12(d.sunset[1])}. Tonight's moon: ${moonName(moonPhase()).toLowerCase()}.` +
         (r?.[0] != null ? ` The record high for today is ${R(fromF(r[0]))} degrees, set in ${r[1]}.` : ''); } },
 ];
+// Value of a property that may be a function (titles, durations).
 const val = v => typeof v === 'function' ? v() : v;
+// The screens to play right now: in your order, switched on, and with data to show.
 function buildRotation(){
   if (!state.wx) return SEGS.filter(s => s.id === 'current');
   return orderedSegs().filter(s => (s.fixed || !settings.disabled.includes(s.id)) && (!s.avail || s.avail()));
 }
+// The screen on now.
 const currentSeg = () => buildRotation().find(s => s.id === state.segId);
+// Flip through n pages every ms; returns a function that stops it.
 function pager(n, ms, render){
   let i = 0; render(0);
   if (n < 2) return null;
   const t = setInterval(() => { i = (i + 1) % n; render(i); }, ms);
   return () => clearInterval(t);
 }
+// Scroll the travel list slowly over the screen's duration.
 function scrollTravel(dur){
   const box = $('#travel'), list = box.querySelector('.travel-list');
   if (!list) return null;
@@ -1631,6 +1762,7 @@ function scrollTravel(dur){
   return () => a.cancel();
 }
 
+// Go to the next or previous screen (with station breaks and saved-place cycling when automatic).
 function goSeg(delta, auto){
   const rot = buildRotation();
   let i = rot.findIndex(s => s.id === state.segId);
@@ -1640,6 +1772,7 @@ function goSeg(delta, auto){
   if (auto && maybeBumper(rot[n], () => showSegment(rot[n]))) return;
   showSegment(rot[n]);
 }
+// Show a screen: switch panels, set titles, start its timer, and narrate it. refresh = data update, keep timer and narration.
 function showSegment(s, refresh){
   if (!s) return;
   // a data refresh while a map is held on screen: keep the view the person zoomed or dragged to
@@ -1681,16 +1814,22 @@ function showSegment(s, refresh){
 let voice = null;
 // Calm female voices, best first. Edge's free neural ("Natural") voices sound far more human than the old desktop ones.
 const CALM_FEMALE = ['Paloma', 'Elvira', 'Dalia', 'Ximena', 'Sabela', 'Elena', 'Google español de Estados Unidos', 'Helena', 'Sabina', 'Ava', 'Emma', 'Jenny', 'Aria', 'Michelle', 'Ana', 'Sonia', 'Libby', 'Natasha', 'Clara', 'Samantha', 'Karen', 'Moira', 'Google US English', 'Google UK English Female', 'Zira'];
+// Voices for the narrator's language.
 const enVoices = () => ('speechSynthesis' in window ? speechSynthesis.getVoices() : []).filter(v => (settings.lang === 'es' ? /^es(-|_)/i : /^en(-|_)/i).test(v.lang));
+// Higher-quality (neural/online) voices.
 const isNatural = v => /Natural|Online|Neural|Google/i.test(v.name);
+// Rank voices so calm female voices come first.
 const femaleRank = v => { const i = CALM_FEMALE.findIndex(n => v.name.includes(n)); return i < 0 ? 99 : i; };
+// All usable voices, best first.
 function rankedVoices(){
   return enVoices().sort((a, b) => (isNatural(b) - isNatural(a)) || (femaleRank(a) - femaleRank(b)) || a.name.localeCompare(b.name));
 }
+// The voice to use: the one chosen in Settings, else the best available.
 function pickVoice(){
   const vs = enVoices();
   return (settings.voice && vs.find(v => v.name === settings.voice)) || rankedVoices()[0] || null;
 }
+// Fill the narrator voice menu in Settings.
 function fillVoiceList(){
   const sel = $('#setVoice'); if (!sel) return;
   const vs = rankedVoices();
@@ -1699,6 +1838,7 @@ function fillVoiceList(){
   sel.value = vs.some(v => v.name === settings.voice) ? settings.voice : '';
 }
 if ('speechSynthesis' in window) speechSynthesis.onvoiceschanged = () => { voice = pickVoice(); fillVoiceList(); };
+// Read text aloud (with captions), cancelling anything still being said.
 function speak(text, force){
   if ((!settings.narrator && !force) || !('speechSynthesis' in window) || !text) return;
   speechSynthesis.cancel(); caption(null);
@@ -1731,11 +1871,14 @@ function setLoc(loc){
   state.restartOnLoad = true;
   loadAll(true);
 }
+// Move on to the next saved location.
 function advanceFav(){
   const i = state.favs.findIndex(f => locKey(f) === locKey());
   setLoc(state.favs[(i + 1) % state.favs.length]);
 }
+// Is this location saved?
 const isFav = () => state.favs.some(f => locKey(f) === locKey());
+// Show ☆ Save or ★ Saved.
 function updateFavBtn(){
   const on = isFav();
   $('#btnFav').textContent = on ? '★ Saved' : '☆ Save';
@@ -1747,6 +1890,7 @@ $('#btnFav').onclick = () => {
   store.set('sw24.favs', state.favs);
   updateFavBtn(); renderFavList();
 };
+// Use the device's location; with fallback, quietly use the default city if that fails.
 function useGeolocation(fallback){
   if (!navigator.geolocation){ if (fallback) setLoc(DEFAULT_LOC); return; }
   navigator.geolocation.getCurrentPosition(
@@ -1755,6 +1899,7 @@ function useGeolocation(fallback){
     { timeout:8000, maximumAge:600000 }
   );
 }
+// Look up a city or ZIP code and go there.
 async function search(q){
   try{
     const j = await getJSON('https://geocoding-api.open-meteo.com/v1/search?' + new URLSearchParams({ name:q, count:1, language:'en', format:'json' }));
@@ -1774,6 +1919,7 @@ $('#btnGeo').onclick = () => useGeolocation(false);
 /* ================= controls ================= */
 $('#btnPrev').onclick = () => goSeg(-1);
 $('#btnNext').onclick = () => goSeg(1);
+// Hold on the current screen, or carry on.
 function togglePause(){
   state.paused = !state.paused;
   $('#btnPause').setAttribute('aria-pressed', state.paused);
@@ -1782,6 +1928,7 @@ function togglePause(){
   else showSegment(currentSeg() || buildRotation()[0]);
 }
 $('#btnPause').onclick = togglePause;
+// Set the units button text.
 function unitLabel(){ $('#btnUnits').textContent = imp() ? '°F / mph' : '°C / km/h'; }
 $('#btnUnits').onclick = () => { settings.units = imp() ? 'metric' : 'imperial'; saveSettings(); unitLabel(); locSeq++; resetHealth(); loadAll(true); };
 $('#btnMusic').onclick = () => {
@@ -1790,6 +1937,7 @@ $('#btnMusic').onclick = () => {
   $('#btnMusic').textContent = Music.isOn() ? '♪ Music On' : '♪ Music';
 };
 Music.onTrack(title => { state.nowPlaying = title; if (state.wx) renderCrawl(); });
+// Set the narrator button text.
 function voiceLabel(){
   $('#btnVoice').setAttribute('aria-pressed', settings.narrator);
   $('#btnVoice').textContent = settings.narrator ? '🗣 Narrator On' : '🗣 Narrator';
@@ -1802,6 +1950,7 @@ $('#btnVoice').onclick = () => {
 
 /* kiosk */
 let idleTimer;
+// Full-screen TV mode (overnight dimming and burn-in protection only run in this mode).
 function setKiosk(on){
   document.body.classList.toggle('kiosk', on);
   setTimeout(() => { checkDim(); burnShift(); }, 0);
@@ -1828,6 +1977,7 @@ function wake(){
 wake();
 /* The screen scales with the window; maps need to be told their new size and re-centered. */
 let resizeTimer;
+// After the window size changes, refit the maps, the crawl, and the screen on now.
 function onResize(){
   clearTimeout(resizeTimer);
   resizeTimer = setTimeout(() => {
@@ -1866,6 +2016,7 @@ function applyLook(){
   applyCrt(); try{ renderSidecar(); }catch{}
   Icons.setStyle(settings.icons);
 }
+// Saved locations list in Settings.
 function renderFavList(){
   const ul = $('#favList');
   ul.innerHTML = state.favs.length ? state.favs.map((f, i) => `<li><span>${esc(f.name)}</span>
@@ -1877,6 +2028,7 @@ $('#favList').onclick = e => {
   if (go != null){ setLoc(state.favs[+go]); $('#settings').close(); }
   if (del != null){ state.favs.splice(+del, 1); store.set('sw24.favs', state.favs); renderFavList(); updateFavBtn(); }
 };
+// Open Settings with every control showing the current choice.
 function openSettings(){
   fillVoiceList();
   $('#setStation').innerHTML = '<option value="mood">Match the weather (SkyWatch Radio)</option><option value="all">Shuffle all</option>' + Music.stations().map(n => `<option>${esc(n)}</option>`).join('');
@@ -1936,6 +2088,7 @@ $('#setMusic').onchange = e => {
 
 /* ================= intro & boot ================= */
 let pendingSeg = params.get('seg');
+// Open the screen asked for with ?seg=… once its data has loaded.
 function openRequestedSeg(){
   if (!pendingSeg || !introDone || $('#intro:not(.out)')) return;
   const want = buildRotation().find(s => s.id === pendingSeg);
@@ -1946,6 +2099,7 @@ function openRequestedSeg(){
 }
 const introStart = Date.now();
 let introDone = false;
+// End the opening animation and start the rotation.
 function finishIntro(){
   if (introDone) return; introDone = true;
   setTimeout(() => {

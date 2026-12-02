@@ -14,18 +14,23 @@ function snowFmt(inch, dp = 1){
   if (inch > 0 && inch < 0.05) return 'Trace';
   return imp() ? `${inch < 10 ? inch.toFixed(dp) : Math.round(inch)}"` : `${Math.round(inch * 2.54)} cm`;
 }
+// Snow range text ("4–6\"", "Less than 1\"") with some room on the high side.
 function snowRange(inch){
   if (inch < 0.1) return 'No snow';
   if (inch < 1) return imp() ? 'Less than 1"' : 'Less than 3 cm';
   const k = imp() ? 1 : 2.54, v = inch * k, lo = Math.max(1, Math.floor(v)), hi = Math.max(lo + 1, Math.round(v * 1.35));
   return `${lo}–${hi}${imp() ? '"' : ' cm'}`;
 }
+// Snow range as the narrator says it ("4 to 6 inches").
 const snowSay = inch => snowRange(inch).replace('"', ' inches').replace('–', ' to ').replace('cm', 'centimeters');
+// The yellow "you are here" dot.
 const locMarker = () => L.marker([state.loc.lat, state.loc.lon], { interactive:false, icon: L.divIcon({ className:'', html:'<div class="loc-dot"></div>', iconSize:[14, 14], iconAnchor:[7, 7] }) });
+// "#ff8800" -> [255, 136, 0].
 const hex2rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
 
 /* ================= one shared overlay for the new national/regional maps ================= */
 let xLayer = null;
+// Switch the second map to the shared overlay and fill its legend, info box and list.
 function xMap(legend, info, list){
   xLayer = xLayer || L.layerGroup();
   xLayer.clearLayers();
@@ -72,12 +77,15 @@ async function fetchSnowClim(loc){
 }
 /* --- White Christmas --- */
 const xmasAvail = () => { const { m, d } = locNow(); return m === 12 && d <= 25 && (state.snowClim?.xmas.years || 0) >= 15 && state.snowClim.xmas.hits >= 2; };   // skip places that almost never see one
+// Percent of past Christmases with 1" or more of snow on the ground.
 const xmasPct = () => { const x = state.snowClim.xmas; return Math.round(x.hits / x.years * 100); };
-function xmasForecast(){         // forecast snow on the ground Christmas morning, once Christmas is inside the forecast
+// Forecast snow on the ground Christmas morning, once Christmas is inside the forecast.
+function xmasForecast(){
   const h = state.wx?.hourly; if (!h?.snow_depth) return null;
   const i = h.time.indexOf(`${locNow().y}-12-25T07:00`);
   return i < 0 ? null : (h.snow_depth[i] || 0) * 39.37;
 }
+// White Christmas Watch screen.
 function renderXmas(){
   const c = state.snowClim; if (!c || !state.wx) return;
   const x = c.xmas, f = xmasForecast(), now = (state.wx.hourly.snow_depth?.[currentHourIndex()] || 0) * 39.37, left = 25 - locNow().d;
@@ -91,6 +99,7 @@ function renderXmas(){
       ${x.deepest?.[1] >= 1 ? `<div class="row"><span class="k">Deepest on record:</span><span>${snowFmt(x.deepest[1], 0)} in ${x.deepest[0]}</span></div>` : ''}
       <div class="sub">Records from ${esc(titleCase(c.station))}</div></div>`;
 }
+// Narration for the White Christmas Watch.
 function xmasSpeak(){
   const f = xmasForecast();
   return `Will it be a white Christmas? Historically, there's a ${xmasPct()} percent chance of at least an inch of snow on the ground here on Christmas morning.` +
@@ -98,6 +107,7 @@ function xmasSpeak(){
 }
 /* --- season snowfall so far --- */
 const seasonSnowAvail = () => { const c = state.snowClim, m = locNow().m; return !!c && c.now != null && (c.normalSeason ?? 0) >= 3 && (m >= 11 || m <= 4); };
+// Season Snowfall screen.
 function renderSeasonSnow(){
   const c = state.snowClim; if (!c || c.now == null) return;
   const diff = c.normalToDate == null ? null : c.now - c.normalToDate, pct = c.normalSeason ? Math.min(100, c.now / c.normalSeason * 100) : 0;
@@ -114,6 +124,7 @@ function renderSeasonSnow(){
       <div class="row"><span class="k">All of last winter:</span><span>${snowFmt(c.lastSeason)}</span></div>
       <div class="sub">Records from ${esc(titleCase(c.station))}</div></div>`;
 }
+// Narration for Season Snowfall.
 function seasonSnowSpeak(){
   const c = state.snowClim, d = c.normalToDate == null ? null : c.now - c.normalToDate, u = v => snowFmt(v).replace('"', ' inches').replace('cm', 'centimeters');
   return `So far this season, ${u(c.now)} of snow has fallen here.` + (d == null ? '' : Math.abs(d) < 0.1 ? ' That\'s right at normal.' : ` That's ${u(Math.abs(d))} ${d > 0 ? 'above' : 'below'} normal for this point in the season.`);
@@ -121,11 +132,14 @@ function seasonSnowSpeak(){
 
 /* ================= snowfall forecast map (Open-Meteo grid, next 3 days) ================= */
 const SNOWFC_STEPS = [[0.1, '#cfe3f5'], [1, '#9cc9ec'], [2, '#5fa6de'], [4, '#2f74c0'], [6, '#1b4a9a'], [8, '#5b3ea6'], [12, '#8d3fb8'], [18, '#c455b0'], [24, '#ee94d3']];
+// The grid of points for the snowfall map: about 8° tall, shaped to fit a wide map.
 function snowGridDef(loc){
   const ny = 11, nx = 17, dLat = 4, dLon = Math.min(16, dLat * 1.8 / Math.cos(loc.lat * Math.PI / 180));
   return { nx, ny, s: loc.lat - dLat, n: loc.lat + dLat, w: loc.lon - dLon, e: loc.lon + dLon };
 }
+// Fetch the snowfall map only in snow season when snow is in the local 3-day forecast.
 const snowFcWanted = () => snowSeason() && !!state.wx && state.loc.lat > 25 && (state.wx.daily.snowfall_sum || []).slice(0, 3).some(v => v > 0);
+// 3-day snowfall totals on the grid (Open-Meteo, inches, cached 3 hours).
 async function fetchSnowFc(loc){
   return cached(`snowfc2-${locKey(loc)}`, 3 * 3600e3, async () => {
     const g = snowGridDef(loc), pts = [];
@@ -145,9 +159,12 @@ function snowAtLL(g, lat, lon){
 }
 /* snow expected here over the same three days, from the main forecast (which is sharper than the grid) */
 const snowHere = () => (state.wx?.daily.snowfall_sum || []).slice(0, 3).reduce((a, b) => a + (b || 0), 0) / 2.54;
+// Snow label for a city on the map ("4\"", "<1\"", "0\"").
 const snowLab = v => v >= 1 ? snowFmt(v, 0) : v >= 0.1 ? (imp() ? '<1"' : '<3 cm') : (imp() ? '0"' : '0 cm');
+// Show the snowfall map when someone in the area could get an inch or more.
 const snowFcAvail = () => !!state.snowFc && Math.max(...state.snowFc.v) >= 1 && snowFcWanted();
 const snowFcImg = new WeakMap();   // the picture only changes when new data arrives
+// Paint the snowfall grid as a smooth, stepped-color image (in map projection), fading at the edges.
 function snowFcImage(g){
   if (snowFcImg.has(g)) return snowFcImg.get(g);
   const W = 480, H = 300, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
@@ -167,6 +184,7 @@ function snowFcImage(g){
   const url = cv.toDataURL(); snowFcImg.set(g, url);
   return url;
 }
+// Snowfall Forecast screen (zoomable).
 function showSnowFc(){
   const g = state.snowFc, here = snowHere(), steps = SNOWFC_STEPS.slice(1);
   xMap('<span class="leg-name">SNOW</span>' + steps.map(([v, c]) => `<span class="sw"><i style="background:${c}"></i>${imp() ? v + '"' : Math.round(v * 2.54) + ' cm'}</span>`).join(''),
@@ -185,6 +203,7 @@ function showSnowFc(){
   locMarker().addTo(xLayer);
   return explore(null, { bounds: [[g.s - 1, g.w - 2], [g.n + 1, g.e + 2]], min: Math.max(3, Math.floor(map2.getZoom()) - 1), max: 10 });
 }
+// Narration for the snowfall map.
 function snowFcSpeak(){
   const g = state.snowFc, here = snowHere();
   const top = (state.regional || []).map(c => ({ c, v: snowAtLL(g, c.lat, c.lon) })).sort((a, b) => b.v - a.v)[0];
@@ -195,6 +214,7 @@ function snowFcSpeak(){
 /* ================= winter storm severity index (NOAA WPC) ================= */
 const WSSI_URL = 'https://mapservices.weather.noaa.gov/vector/rest/services/outlooks/wpc_wssi/MapServer/';
 const WSSI = { 'WINTER WEATHER AREA':[0, 'Limited', '#a9d3f0'], MINOR:[1, 'Minor', '#ffe066'], MODERATE:[2, 'Moderate', '#ff9a3c'], MAJOR:[3, 'Major', '#e8382c'], EXTREME:[4, 'Extreme', '#b23ad1'] };
+// NOAA Winter Storm Severity Index: days 1–3 combined for the map, plus each day for the local peak.
 async function fetchWssi(){
   const q = id => getJSON(`${WSSI_URL}${id}/query?` + new URLSearchParams({ where:'1=1', outFields:'impact,start_time,end_time', outSR:4326, maxAllowableOffset:0.02, f:'geojson' }), 40000).catch(() => null);
   const [all, ...days] = await Promise.all([4, 1, 2, 3].map(q));
@@ -202,19 +222,25 @@ async function fetchWssi(){
   const keep = j => (j?.features || []).filter(f => f.geometry && WSSI[f.properties.impact]);
   return { all: keep(all), days: days.map(keep) };
 }
+// Impact level 0 (limited) to 4 (extreme) of a WSSI area.
 const wssiLvl = f => WSSI[f.properties.impact][0];
+// Highest impact level covering the location (-1 = none).
 function wssiAt(feats){ let best = -1; for (const f of feats || []) if (wssiLvl(f) > best && geomHas(f.geometry, state.loc.lon, state.loc.lat)) best = wssiLvl(f); return best; }
+// Show the WSSI map when any area has minor impacts or worse.
 const wssiAvail = () => inLower48() && !!state.wssi && state.wssi.all.some(f => wssiLvl(f) >= 1);
+// Local impact level and the day it peaks.
 function wssiLocal(){
   const lvl = wssiAt(state.wssi.all), byDay = state.wssi.days.map(wssiAt), day = byDay.indexOf(Math.max(...byDay));
   return { lvl, day: lvl >= 0 && day >= 0 ? day : null };
 }
+// "Your area: Moderate impacts · peak Thursday".
 function wssiText(){
   const { lvl, day } = wssiLocal();
   if (lvl < 0) return 'No winter impacts expected for your area';
   const name = Object.values(WSSI).find(w => w[0] === lvl)[1], when = day == null || !state.wx ? '' : ` · peak ${day === 0 ? 'today' : dayName(state.wx.daily.time[day], true)}`;
   return lvl === 0 ? `Your area: limited winter impacts${when}` : `Your area: ${name} impacts${when}`;
 }
+// Winter Storm Severity screen.
 function showWssi(){
   xMap('<span class="leg-name">IMPACT</span>' + Object.values(WSSI).map(([, n, c]) => `<span class="sw"><i style="background:${c}"></i>${n}</span>`).join(''),
     `<small>NEXT 3 DAYS · WINTER STORM SEVERITY</small>${esc(wssiText())}`);
@@ -226,6 +252,7 @@ function showWssi(){
   locMarker().addTo(xLayer);
   return explore(null);
 }
+// Narration for winter storm severity.
 function wssiSpeak(){
   const { lvl, day } = wssiLocal(), top = Math.max(...state.wssi.all.map(wssiLvl)), topName = Object.values(WSSI).find(w => w[0] === top)[1].toLowerCase();
   const local = lvl < 0 ? 'No winter storm impacts are expected in your area over the next three days' :
@@ -240,6 +267,7 @@ const LSR_KIND = { Snow:['Snow', '❄', 5], 'Heavy Snow':['Heavy snow', '❄', 6
   Sleet:['Sleet', '🧊', 4], Tornado:['Tornado', '🌪', 10], 'Funnel Cloud':['Funnel cloud', '🌪', 3], Waterspout:['Waterspout', '🌪', 3], Hail:['Hail', '⚪', 6],
   'Tstm Wnd Dmg':['Storm damage', '💨', 8], 'Non-Tstm Wnd Dmg':['Wind damage', '💨', 7], 'Tstm Wnd Gst':['Storm gust', '💨', 5], 'Non-Tstm Wnd Gst':['Wind gust', '💨', 4],
   'High Sust Winds':['High winds', '💨', 4], 'Flash Flood':['Flash flood', '🌊', 8], Flood:['Flooding', '🌊', 6], Rain:['Heavy rain', '💧', 2] };
+// Storm reports (snow, ice, hail, wind, tornadoes, flooding) within about 3.4° of the location, past 48 hours.
 async function fetchLsr(loc){
   const r = 3.4, rx = Math.min(9, r / Math.cos(loc.lat * Math.PI / 180));
   const j = await getJSON(LSR_URL + '?' + new URLSearchParams({ where:'1=1', geometry:[loc.lon - rx, loc.lat - r, loc.lon + rx, loc.lat + r].map(v => v.toFixed(3)).join(','),
@@ -249,16 +277,22 @@ async function fetchLsr(loc){
     return { kind: p.descript, place: String(p.loc_desc || '').replace(/^\d+(\.\d+)?\s+[NSEW]{1,3}\s+/, ''), st: p.state, mag: parseFloat(p.magnitude), units: String(p.units || '').toLowerCase(), at: t, lat: c[1], lon: c[0] };
   }).filter(x => LSR_KIND[x.kind] && isFinite(x.lat) && Date.now() - x.at < 50 * 3600e3);
 }
+// Report size as text: wind speed, snow depth or hail size.
 function lsrMag(x){
   if (!isFinite(x.mag) || x.mag <= 0) return '';
   if (/mph|kt|knot/.test(x.units)){ const mph = /kt|knot/.test(x.units) ? x.mag * 1.151 : x.mag; return imp() ? `${Math.round(mph)} mph` : `${Math.round(mph * 1.609)} km/h`; }
   if (/inch|in/.test(x.units)) return x.kind === 'Hail' ? (imp() ? `${x.mag.toFixed(2)}"` : `${(x.mag * 2.54).toFixed(1)} cm`) : (imp() ? `${x.mag.toFixed(1)}"` : `${Math.round(x.mag * 2.54)} cm`);
   return '';
 }
+// Ranking: the most serious kind first, then the biggest.
 const lsrScore = x => LSR_KIND[x.kind][2] * 100 + (isFinite(x.mag) ? x.mag : 0);
+// Storm reports, most important first.
 const lsrTop = () => [...state.lsr].sort((a, b) => lsrScore(b) - lsrScore(a));
+// Show Storm Reports when there are at least 3 nearby.
 const lsrAvail = () => inUS() && (state.lsr?.length || 0) >= 3;
+// "45 min ago" / "6 hr ago".
 const lsrAgo = t => { const h = (Date.now() - t) / 3600e3; return h < 1 ? `${Math.max(1, Math.round(h * 60))} min ago` : `${Math.round(h)} hr ago`; };
+// Storm Reports screen: map plus the latest-reports list.
 function showLsr(){
   const top = lsrTop(), rows = top.slice(0, 7).map(x => `<div class="lsr-row"><span class="lsr-s">${LSR_KIND[x.kind][1]}</span><span class="lsr-p">${esc(titleCase(x.place))}${x.st ? ', ' + esc(x.st) : ''}<small>${esc(LSR_KIND[x.kind][0])} · ${lsrAgo(x.at)}</small></span><b>${esc(lsrMag(x))}</b></div>`).join('');
   xMap(null, null, `<div class="lsr-head">LATEST REPORTS</div>${rows}<div class="lsr-src">${state.lsr.length} reports · NWS spotters &amp; observers</div>`);
@@ -271,6 +305,7 @@ function showLsr(){
   locMarker().addTo(xLayer);
   return explore(null);
 }
+// Narration for storm reports.
 function lsrSpeak(){
   const snow = state.lsr.filter(x => /Snow|Blizzard/.test(x.kind) && x.mag > 0).sort((a, b) => b.mag - a.mag)[0], t = lsrTop()[0];
   if (snow) return `Here are the latest storm reports. The heaviest snow reported nearby was ${lsrMag(snow).replace('"', ' inches').replace('cm', 'centimeters')} at ${titleCase(snow.place)}.`;
@@ -285,19 +320,26 @@ async function fetchTchange(loc){
     return { local: a == null || b == null ? null : { now: a, chg: a - b } };
   });
 }
+// A change this big (10°F / 6°C) makes the temperature change map worth showing.
 const tchBig = () => imp() ? 10 : 6;
+// National cities that have a 24-hour change.
 const tchCities = () => (state.natmap || []).filter(c => c.chg != null);
+// Show the change map when some city is 10°F (6°C) warmer or colder.
 const tchangeAvail = () => inLower48() && tchCities().some(c => Math.abs(c.chg) >= tchBig());
+// Red for warmer, blue for colder, gray for about the same; stronger with bigger changes.
 function tchColor(v){
   const k = Math.min(1, Math.abs(v) / (imp() ? 25 : 14));
   if (Math.abs(v) < (imp() ? 3 : 1.7)) return '#8c93a8';
   return v > 0 ? `hsl(${18 - k * 14} ${70 + k * 25}% ${58 - k * 14}%)` : `hsl(${205 + k * 20} ${70 + k * 25}% ${60 - k * 16}%)`;
 }
+// "+12°", "−8°", "0°".
 const tchSigned = v => (v > 0.5 ? '+' : v < -0.5 ? '−' : '') + Math.abs(Math.round(v)) + '°';
+// "Your area: 7° warmer than yesterday".
 function tchLocalText(){
   const l = state.tchange?.local; if (!l) return '';
   const v = Math.round(l.chg); return Math.abs(v) < 2 ? 'Your area: about the same as yesterday' : `Your area: ${Math.abs(v)}° ${v > 0 ? 'warmer' : 'colder'} than yesterday`;
 }
+// Draw the temperature-change badges, skipping overlapping cities.
 function renderTchange(){
   if (!xLayer || map2Mode !== 'x' || state.segId !== 'tchange') return;
   xLayer.clearLayers();
@@ -311,6 +353,7 @@ function renderTchange(){
   }
   locMarker().addTo(xLayer);
 }
+// 24-Hour Temp Change screen (zoomable).
 function showTchange(){
   const v = imp() ? [-20, -10, 0, 10, 20] : [-11, -6, 0, 6, 11];
   xMap('<span class="leg-name">CHANGE</span>' + v.map(x => `<span class="sw"><i style="background:${tchColor(x)}"></i>${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x)}°</span>`).join(''),
@@ -319,6 +362,7 @@ function showTchange(){
   renderTchange();
   return explore(renderTchange);
 }
+// Narration for the temperature change map.
 function tchangeSpeak(){
   const c = tchCities(), hot = c.reduce((a, b) => b.chg > a.chg ? b : a), cold = c.reduce((a, b) => b.chg < a.chg ? b : a), l = state.tchange?.local;
   const loc = !l || Math.abs(l.chg) < 2 ? "it's about the same temperature as yesterday at this time" : `it's ${Math.abs(R(l.chg))} degrees ${l.chg > 0 ? 'warmer' : 'colder'} than yesterday at this time`;
@@ -343,7 +387,9 @@ function nowcast(){
   else { head = `${heavy} continuing for the next few hours`; say = `${heavy.toLowerCase()} continues for at least the next few hours`; }
   return { rows, head, say, snowy };
 }
+// Show Next Few Hours when rain or snow is falling or due within 2 hours.
 const nowcastAvail = () => !!nowcast()?.head;
+// Next Few Hours screen: headline and 15-minute bars.
 function renderNowcast(){
   const n = nowcast(); if (!n?.head) return;
   const bars = n.rows.map((r, i) => { const h = r.p < 0.05 ? 0 : Math.max(8, Math.min(100, Math.sqrt(r.p / 3) * 100));
@@ -352,10 +398,12 @@ function renderNowcast(){
     <div class="panel nc-chart"><div class="nc-scale"><span>HEAVY</span><span>MODERATE</span><span>LIGHT</span></div><div class="nc-bars">${bars}</div></div>
     <div class="hcap">Every 15 minutes · ${n.snowy ? 'white bars are snow' : 'blue bars are rain'}</div>`;
 }
+// Narration for Next Few Hours.
 const nowcastSpeak = () => { const n = nowcast(); return `Looking at the next few hours, ${n.say}.`; };
 
 /* ================= the week in review (past 7 days) ================= */
 const recapDay = () => { const wd = locNow().wd; return wd === 0 || wd === 1; };
+// The past 7 days' weather (cached 3 hours).
 async function fetchWeekRecap(loc){
   return cached(`week-${locKey(loc)}-${settings.units}-${locNow().d}`, 3 * 3600e3, async () => {
     const j = await getJSON('https://api.open-meteo.com/v1/forecast?' + new URLSearchParams({ latitude: loc.lat, longitude: loc.lon, ...unitParams(), timezone:'auto',
@@ -364,7 +412,9 @@ async function fetchWeekRecap(loc){
     return [...Array(7)].map((_, k) => n - 7 + k).map(i => ({ date: d.time[i], code: d.weather_code[i], hi: d.temperature_2m_max[i], lo: d.temperature_2m_min[i], p: d.precipitation_sum[i] || 0, s: d.snowfall_sum[i] || 0 }));
   });
 }
+// Show The Week in Review on Sundays and Mondays.
 const recapAvail = () => recapDay() && (state.week?.length || 0) === 7;
+// The Week in Review screen.
 function renderRecap(){
   const w = state.week; if (!w) return;
   const pf = v => imp() ? `${v.toFixed(2)}"` : `${v.toFixed(v < 10 ? 1 : 0)} mm`, sf = v => imp() ? `${v.toFixed(1)}"` : `${v.toFixed(1)} cm`;
@@ -375,6 +425,7 @@ function renderRecap(){
     <div class="panel rc-sum"><span>Warmest <b class="yellow">${T(hot.hi)}</b> ${dayName(hot.date)}</span><span>Coldest <b class="cyan">${T(cold.lo)}</b> ${dayName(cold.date)}</span>
       <span>Precipitation <b>${pf(rain)}</b></span>${snow >= 0.1 ? `<span>Snow <b>${sf(snow)}</b></span>` : `<span>Wet days <b>${wet} of 7</b></span>`}</div>`;
 }
+// Narration for the week in review.
 function recapSpeak(){
   const w = state.week, hot = w.reduce((a, b) => b.hi > a.hi ? b : a), cold = w.reduce((a, b) => b.lo < a.lo ? b : a), snow = w.reduce((a, b) => a + b.s, 0);
   return `Looking back at the past week: the warmest day was ${dayName(hot.date, true)} at ${R(hot.hi)} degrees, and the coldest morning was ${dayName(cold.date, true)} at ${R(cold.lo)}.` +
@@ -383,6 +434,7 @@ function recapSpeak(){
 
 /* ================= desktop alerts (browser notifications) ================= */
 const canNotify = () => 'Notification' in window;
+// Pop up a desktop notification for each new alert (once per alert).
 function notifyAlerts(){
   if (!settings.notify || !canNotify() || Notification.permission !== 'granted') return;
   const seen = new Set(store.get('sw24.notified') || []);
@@ -393,6 +445,7 @@ function notifyAlerts(){
   }
   if (fresh.length) store.set('sw24.notified', [...seen, ...fresh.map(a => a.id)].slice(-100));
 }
+// Turn desktop alerts on or off, asking the browser for permission first.
 async function setNotify(on){
   if (on && canNotify() && Notification.permission !== 'granted') on = (await Notification.requestPermission()) === 'granted';
   settings.notify = on; saveSettings();
@@ -438,13 +491,17 @@ function orderedSegs(){
   return list.map(id => SEGS.find(s => s.id === id));
 }
 const SEG_NAMES = { national:'National Radar', travel:'Travel Forecast', tropical:'Tropical Update', holiday:'Holiday Travel' };
+// Name of a screen for the Settings list.
 const segName = s => typeof s.title === 'function' ? (SEG_NAMES[s.id] || s.id) : s.title;
+// Fill the Settings screen list in the current order.
 function renderSegOrder(){
   $('#segChecks').innerHTML = orderedSegs().filter(s => !s.fixed).map(s => `<div class="seg-row" draggable="true" data-id="${s.id}"><span class="grip" aria-hidden="true">⠿</span>
     <label><input type="checkbox" data-seg="${s.id}" ${settings.disabled.includes(s.id) ? '' : 'checked'}> ${esc(segName(s))}</label>
     <button type="button" class="btn small" data-mv="-1" aria-label="Move ${esc(segName(s))} up">▲</button><button type="button" class="btn small" data-mv="1" aria-label="Move ${esc(segName(s))} down">▼</button></div>`).join('');
 }
+// Save the order shown in Settings.
 function saveSegOrder(){ settings.order = [...$$('#segChecks .seg-row')].map(r => r.dataset.id); saveSettings(); }
+// Wire up ▲▼ buttons, drag-and-drop and Reset in the Settings screen list.
 function setupSegOrder(){
   const box = $('#segChecks');
   box.addEventListener('click', e => {

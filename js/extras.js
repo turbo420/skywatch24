@@ -21,6 +21,7 @@ const NAT_CITIES = [
   ['Pittsburgh','PA',40.44,-79.99],['Buffalo','NY',42.89,-78.88],['Rapid City','SD',44.08,-103.23],['San Antonio','TX',29.42,-98.49],
   ['Great Falls','MT',47.50,-111.30],['Reno','NV',39.53,-119.81],['Portland','ME',43.66,-70.26],['Tampa','FL',27.95,-82.46],
 ].map(([name, st, lat, lon]) => ({ name, st, lat, lon }));
+// Today's high/low and weather at major U.S. cities, plus each city's change since this hour yesterday.
 async function fetchNatMap(){
   // one request serves both the national forecast and the 24-hour temperature change map
   return cached(`natmap2-${settings.units}`, 60 * 60e3, async () => {
@@ -31,6 +32,7 @@ async function fetchNatMap(){
   });
 }
 let natLayer = null, windLayer = null, map2Mode = 'obs';
+// Show one overlay on the second map (obs, nat, wind, snow, spc, cpc, smoke, x) and hide the rest.
 function setMap2(mode){
   natLayer = natLayer || L.layerGroup(); windLayer = windLayer || L.layerGroup(); snowLayer = snowLayer || L.layerGroup(); spcLayer = spcLayer || L.layerGroup(); cpcLayer = cpcLayer || L.layerGroup(); smokeLayer = smokeLayer || L.layerGroup(); xLayer = xLayer || L.layerGroup();
   map2Mode = mode;
@@ -42,11 +44,13 @@ function setMap2(mode){
   document.body.classList.toggle('map2-smoke', mode === 'smoke');
   document.body.classList.toggle('map2-x', mode === 'x');
 }
+// Fit the national map to the lower 48 and draw it.
 function positionNatMap(){
   map2.invalidateSize();
   map2.fitBounds([[25, -124.5], [49, -67.5]], { padding:[10, 10], animate:false });
   renderNatMap();
 }
+// Draw city highs/lows on the national map, skipping cities whose labels would overlap.
 function renderNatMap(){
   if (!natLayer || !state.natmap) return;
   natLayer.clearLayers();
@@ -63,6 +67,7 @@ function renderNatMap(){
 
 /* ================= day-part forecast ================= */
 const PARTS = [{ key:'Overnight', from:0, to:6, day:0 }, { key:'Morning', from:6, to:12, day:1 }, { key:'Afternoon', from:12, to:18, day:1 }, { key:'Evening', from:18, to:24, day:0 }];
+// The next four parts of the day (morning, afternoon, evening, overnight), each with a temperature and weather.
 function dayparts(){
   const h = state.wx.hourly, s = currentHourIndex(), today = h.time[s].slice(0, 10), out = [];
   let k = s;
@@ -87,6 +92,7 @@ function dayparts(){
   }
   return out;
 }
+// Today's Forecast screen.
 function renderDayparts(){
   const parts = dayparts();
   $('#dayparts').innerHTML = parts.map(p => `<div class="panel day">
@@ -173,6 +179,7 @@ const TRIVIA = [
 ];
 const TAGLINES = ['Your Weather, All Day, Every Day', 'Weather You Can Count On', 'Your Neighborhood Forecast, Around the Clock', 'Always On. Always Local.'];
 let bumperN = 0;
+// A weather-history fact for the nearest date ("On this day in 1888…") for station breaks.
 function historyNote(){
   const { y, m, d } = locNow(), today = Date.UTC(2000, m - 1, d);
   let best = null;
@@ -217,6 +224,7 @@ function maybeBumper(next, done){
 
 /* ================= narrator captions ================= */
 let capTimer = null;
+// Show narration text at the bottom of the screen, or hide it with null.
 function caption(text){
   if (!settings.captions) return;
   clearTimeout(capTimer);
@@ -227,12 +235,14 @@ function caption(text){
 
 /* ================= animated wind map ================= */
 const WIND_NX = 8, WIND_NY = 6;
+// The area covered by the wind map, sized to the map on screen.
 function windBounds(loc){
   const sz = map2?.getSize?.() || { x:1000, y:620 }, w = sz.x || 1000, h = sz.y || 620;
   const degPerPx = 360 / (256 * 2 ** 6);
   const lonSpan = w * degPerPx * 1.15, latSpan = h * degPerPx * Math.cos(loc.lat * Math.PI / 180) * 1.15;
   return { s: loc.lat - latSpan / 2, n: loc.lat + latSpan / 2, w: loc.lon - lonSpan / 2, e: loc.lon + lonSpan / 2 };
 }
+// Wind speed and direction on a grid around the location (cached 1 hour).
 async function fetchWind(loc){
   return cached(`wind-${locKey(loc)}-${settings.units}`, 60 * 60e3, async () => {
     const b = windBounds(loc), pts = [];
@@ -244,6 +254,7 @@ async function fetchWind(loc){
                 v: data.map(d => { const s = toMph(d.current.wind_speed_10m), a = d.current.wind_direction_10m * Math.PI / 180; return -s * Math.cos(a); }) };
   });
 }
+// Wind at any point, interpolated from the grid.
 function windSample(g, lat, lon){
   const fx = Math.max(0, Math.min(WIND_NX - 1.001, (lon - g.b.w) / (g.b.e - g.b.w) * (WIND_NX - 1)));
   const fy = Math.max(0, Math.min(WIND_NY - 1.001, (lat - g.b.s) / (g.b.n - g.b.s) * (WIND_NY - 1)));
@@ -251,9 +262,11 @@ function windSample(g, lat, lon){
   const bl = a => (at(a, i, j) * (1 - tx) + at(a, i + 1, j) * tx) * (1 - ty) + (at(a, i, j + 1) * (1 - tx) + at(a, i + 1, j + 1) * tx) * ty;
   return [bl(g.u), bl(g.v)];
 }
+// Color for a wind speed in mph (calm blue → strong red).
 const windColor = s => s < 5 ? '#a9dcff' : s < 10 ? '#8ff07a' : s < 20 ? '#ffe14a' : s < 30 ? '#ff9a1f' : '#ff3b30';
 /* the particle animation for whatever part of the map is on screen */
 let windStop = null;
+// Animate wind streaks on a canvas over the wind map.
 function startWind(){
   windStop?.(); windStop = null;
   const g = state.wind, cv = $('#windCanvas');
@@ -288,6 +301,7 @@ function startWind(){
   if (reduce) for (let i = 0; i < 25; i++) frame(); else frame();
   windStop = () => { alive = false; cancelAnimationFrame(raf); ctx.clearRect(0, 0, size.x, size.y); };
 }
+// Wind Flow screen.
 function showWind(){
   setMap2('wind');
   map2.invalidateSize();
@@ -322,18 +336,23 @@ async function fetchAurora(loc){
   const past = rows.filter(r => t(r) <= now), soon = rows.filter(r => t(r) > now - 3 * 3600e3).slice(0, 5);   // the next few 3-hour periods (the feed sometimes skips a day)
   return { chance: Math.round(chance), kpNow: past.length ? +past.at(-1).kp : null, kpMax: soon.length ? Math.max(...soon.map(r => +r.kp)) : null };
 }
+// Aurora chance -> Excellent / Good / Possible / Unlikely.
 const auroraLabel = c => c >= 50 ? 'Excellent' : c >= 30 ? 'Good' : c >= 10 ? 'Possible' : 'Unlikely';
+// Average cloud cover over the next late evening (9 PM–2 AM), for sky-watching.
 function nightClouds(){
   const h = state.wx.hourly, s = currentHourIndex(), vals = [];
   if (!h.cloud_cover) return null;
   for (let k = s; k < Math.min(h.time.length, s + 30); k++){ const hr = +h.time[k].slice(11, 13); if (hr >= 21 || hr <= 2) vals.push(h.cloud_cover[k]); if (vals.length >= 6) break; }
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
 }
+// Cloud cover percentage -> words.
 const cloudWords = c => c == null ? '--' : c < 25 ? 'Mostly clear' : c < 60 ? 'Partly cloudy' : 'Mostly cloudy';
+// Aurora outlook (?aurora=NN in the address forces a chance, for testing).
 function auroraNow(){
   const a = state.aurora; if (!a) return null;
   const forced = +params.get('aurora'); return forced ? { ...a, chance: forced } : a;
 }
+// Aurora Watch screen.
 function renderAurora(){
   const a = auroraNow(); if (!a) return;
   const cl = nightClouds(), dir = state.loc.lat > 0 ? 'north' : 'south';
@@ -344,6 +363,7 @@ function renderAurora(){
       <div class="bl" style="margin-top:calc(1 * var(--u))">Get away from city lights</div></div>
     <div class="panel side-rows">${rows.map(([k, v]) => `<div class="row"><span class="k">${k}:</span><span>${v}</span></div>`).join('')}</div>`;
 }
+// Show Aurora Watch only with a 10%+ chance, from mid-afternoon on.
 function auroraAvail(){
   const a = auroraNow(); if (!a || a.chance < 10 || !state.wx) return false;
   const hr = +state.wx.hourly.time[currentHourIndex()].slice(11, 13);
@@ -356,14 +376,18 @@ async function fetchQuakes(){
   return (j.features || []).map(f => ({ mag: f.properties.mag, place: f.properties.place || 'Unknown location', time: f.properties.time,
     depth: f.geometry?.coordinates?.[2], lat: f.geometry?.coordinates?.[1], lon: f.geometry?.coordinates?.[0] })).filter(q => q.mag != null);
 }
+// Biggest quakes within 800 km, plus magnitude 5+ worldwide.
 function quakeLists(){
   const q = state.quakes || [];
   const near = q.map(x => ({ ...x, d: km(state.loc.lat, state.loc.lon, x.lat, x.lon) })).filter(x => x.d <= 800).sort((a, b) => b.mag - a.mag).slice(0, 4);
   const world = q.filter(x => x.mag >= 5 && !near.some(n => n.time === x.time)).sort((a, b) => b.mag - a.mag).slice(0, 6 - near.length);
   return { near, world };
 }
+// Color for an earthquake magnitude.
 const quakeColor = m => m >= 7 ? '#ff2b2b' : m >= 6 ? '#ff7a1a' : m >= 5 ? '#ffd400' : m >= 4 ? '#8ff07a' : '#8fe6ff';
+// "25 min ago" / "3 hr ago".
 function quakeAgo(t){ const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} hr ago`; }
+// Earthquake Report screen.
 function renderQuakes(){
   if (!state.quakes) return;
   const { near, world } = quakeLists(), dist = d => imp() ? `${R(d / 1.609)} mi away` : `${R(d)} km away`;
@@ -373,6 +397,7 @@ function renderQuakes(){
     (world.length ? `<div class="qhead">Around the world — magnitude 5+</div>${world.map(row).join('')}` : '') +
     `<div class="qsrc">Source: U.S. Geological Survey</div>`;
 }
+// Show the Earthquake Report when there's a nearby quake or a magnitude 5+ anywhere.
 const quakesAvail = () => { if (!state.quakes) return false; const { near, world } = quakeLists(); return near.length > 0 || world.length > 0; };
 
 /* ================= tonight's sky (planets, moon, meteor showers) ================= */
@@ -385,7 +410,9 @@ const PLANET_EL = {   // J2000 orbital elements and rates per century (JPL appro
   Jupiter:[5.20288700,0.04838624,1.30439695,34.39644051,14.72847983,100.47390909, -0.00011607,-0.00013253,-0.00183714,3034.74612775,0.21252668,0.20469106],
   Saturn: [9.53667594,0.05386179,2.48599187,49.95424423,92.59887831,113.66242448, -0.00125060,-0.00050991,0.00193609,1222.49362201,-0.41897216,-0.28867794],
 };
+// Milliseconds -> Julian date.
 const jd = ms => ms / 864e5 + 2440587.5;
+// Planet position around the Sun from its orbital elements (T = centuries since J2000).
 function helio(name, T){
   const e0 = PLANET_EL[name], el = e0.slice(0, 6).map((v, i) => v + e0[i + 6] * T);
   const [a, e, I, L, wbar, node] = el, w = wbar - node;
@@ -396,10 +423,12 @@ function helio(name, T){
   const cw = Math.cos(w * D2R), sw = Math.sin(w * D2R), cO = Math.cos(node * D2R), sO = Math.sin(node * D2R), cI = Math.cos(I * D2R), sI = Math.sin(I * D2R);
   return [(cw * cO - sw * sO * cI) * xp + (-sw * cO - cw * sO * cI) * yp, (cw * sO + sw * cO * cI) * xp + (-sw * sO + cw * cO * cI) * yp, sw * sI * xp + cw * sI * yp];
 }
+// Ecliptic coordinates -> equatorial (right ascension / declination).
 function eclToEq([x, y, z]){
   const ep = 23.43928 * D2R, ye = y * Math.cos(ep) - z * Math.sin(ep), ze = y * Math.sin(ep) + z * Math.cos(ep);
   return { ra: Math.atan2(ye, x), dec: Math.atan2(ze, Math.hypot(x, ye)) };
 }
+// Approximate Moon position (low-precision series, good to a fraction of a degree).
 function moonEq(T){
   const s = v => Math.sin(v * D2R);
   const lam = 218.32 + 481267.881 * T + 6.29 * s(135.0 + 477198.87 * T) - 1.27 * s(259.3 - 413335.36 * T) + 0.66 * s(235.7 + 890534.22 * T)
@@ -407,6 +436,7 @@ function moonEq(T){
   const bet = 5.13 * s(93.3 + 483202.02 * T) + 0.28 * s(228.2 + 960400.89 * T) - 0.28 * s(318.3 + 6003.15 * T) - 0.17 * s(217.6 - 407332.21 * T);
   return eclToEq([Math.cos(bet * D2R) * Math.cos(lam * D2R), Math.cos(bet * D2R) * Math.sin(lam * D2R), Math.sin(bet * D2R)]);
 }
+// Sky position of the Sun, Moon or a planet at a moment.
 function bodyEq(name, ms){
   const T = (jd(ms) - 2451545) / 36525;
   if (name === 'Moon') return moonEq(T);
@@ -415,6 +445,7 @@ function bodyEq(name, ms){
   const P = helio(name, T);
   return eclToEq([P[0] - E[0], P[1] - E[1], P[2] - E[2]]);
 }
+// Altitude and compass direction of a body as seen from the location.
 function altAz(name, ms, lat = state.loc.lat, lon = state.loc.lon){
   const { ra, dec } = bodyEq(name, ms), d = jd(ms) - 2451545;
   const lst = ((280.46061837 + 360.98564736629 * d + lon) % 360 + 360) % 360 * D2R, H = lst - ra, ph = lat * D2R;
@@ -423,6 +454,7 @@ function altAz(name, ms, lat = state.loc.lat, lon = state.loc.lon){
   return { alt: alt / D2R, az: ((az / D2R) + 360) % 360 };
 }
 const COMPASS_LONG = { N:'north', NE:'northeast', E:'east', SE:'southeast', S:'south', SW:'southwest', W:'west', NW:'northwest' };
+// Azimuth degrees -> N, NE, E…
 const dir8 = az => ['N','NE','E','SE','S','SW','W','NW'][Math.round(az / 45) % 8];
 /* the next time a body crosses the given altitude, searching forward up to 26 hours */
 function nextCross(name, from, h0, rising){
@@ -436,6 +468,7 @@ function nextCross(name, from, h0, rising){
 }
 const SHOWERS = [[1,3,'Quadrantids',120],[4,22,'Lyrids',18],[5,6,'Eta Aquariids',50],[7,30,'Delta Aquariids',25],[8,12,'Perseids',100],
   [10,8,'Draconids',10],[10,21,'Orionids',20],[11,17,'Leonids',15],[12,14,'Geminids',150],[12,22,'Ursids',10]];
+// The next meteor shower peak and how many days away it is.
 function nextShower(){
   const { y, m, d } = locNow(), today = Date.UTC(y, m - 1, d);
   let best = null;
@@ -445,6 +478,7 @@ function nextShower(){
   }
   return best;
 }
+// Planets visible this evening or before dawn, moon phase, and the next meteor shower.
 function skyReport(){
   const now = Date.now(), d = state.wx.daily, off = (state.wx.utc_offset_seconds || 0) * 1000;
   const inst = iso => Date.parse(iso + 'Z') - off;
@@ -462,7 +496,9 @@ function skyReport(){
   const rise = nextCross('Moon', now - 3600e3, 0.125, true), set = nextCross('Moon', now - 3600e3, 0.125, false);
   return { planets, illum, mp, rise, set, shower: nextShower(), clouds: nightClouds() };
 }
+// Time of day in the location's time zone.
 const fmtTime = ms => ms == null ? '--' : new Date(ms).toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit', ...tzOpt() }).toLowerCase();
+// Tonight's Sky screen.
 function renderSky(){
   const r = skyReport();
   const sh = r.shower, shTxt = !sh ? '--' : sh.days <= 1 ? `${sh.name} peak ${sh.days <= 0 ? 'tonight' : 'tomorrow night'}!` : `${sh.name} in ${sh.days} days`;
@@ -478,6 +514,7 @@ function renderSky(){
 
 /* ================= outdoor activity ratings ================= */
 function activityDay(){ const hr = +state.wx.hourly.time[currentHourIndex()].slice(11, 13); return hr < 15 ? 0 : 1; }
+// Good / Fair / Poor ratings for outdoor activities today or tomorrow.
 function activities(){
   const d = state.wx.daily, i = activityDay();
   const hi = toF(d.temperature_2m_max[i]), lo = toF(d.temperature_2m_min[i]), pp = d.precipitation_probability_max[i] ?? 0;
@@ -529,6 +566,7 @@ function snowmobiling(i){
   return ['Snowmobiling', r, note];
 }
 const RATE_CLR = { Good:'#3ccf4e', Fair:'#ffd400', Poor:'#ff4b3e' };
+// Outdoor Outlook screen.
 function renderActivities(){
   const { list } = activities();
   $('#activities').classList.toggle('many', list.length > 7);
@@ -547,7 +585,9 @@ function comfortDays(){
     return { i, fh: d.apparent_temperature_max[i], fl: d.apparent_temperature_min[i], flags };
   });
 }
+// Show the Comfort Outlook only when a day has heat, wind chill or frost worth flagging.
 const comfortAvail = () => !!state.wx && comfortDays().some(x => x.flags.length);
+// Comfort Outlook screen.
 function renderComfort(){
   const d = state.wx.daily, days = comfortDays(); if (!days.length) return;
   $('#comfort').innerHTML = days.map(x => `<div class="panel day">
@@ -568,6 +608,7 @@ const SNOW_LEG = [['Under 2"','Under 5 cm',0], ['2–4"','5–10 cm',1], ['4–1
   ['40–60"','1–1.5 m',5], ['5–8 ft','1.5–2.5 m',6], ['8 ft+','2.5 m+',7]];
 const MAP_LAND = '#474f70';   // the base map's land color, so legend swatches look exactly like the map
 let snowLayer = null, snowTiles = null, snowLabels = null, snowZoom = null, snowBucket = null, snowErrs = 0;
+// October through May: when the snow screens can appear.
 const snowSeason = () => { const m = locNow().m; return m >= 10 || m <= 5; };
 const SNOW_US = [[23, -127], [51, -65]];
 /* paint NOAA's depth colors with ours (pixels in place) */
@@ -587,7 +628,9 @@ function recolorSnow(d){
    asked again after 4 s; yesterday's copy fills a gap while today's loads; and the national view is preloaded. */
 const SNOW_CACHE = 'sw24-snow-v1', SNOW_FRESH = 3 * 3600e3, SNOW_KEEP = 3 * 864e5;
 const snowMem = new Map();                       // tile key -> { blob, at }
+// Cache key for one snow-depth tile.
 const snowKey = (z, x, y) => `https://sw24.local/snow/${z}/${x}/${y}`;
+// A saved snow tile, from memory or the browser's cache.
 async function snowCacheGet(key){
   if (snowMem.has(key)) return snowMem.get(key);
   try{
@@ -597,10 +640,12 @@ async function snowCacheGet(key){
     snowMem.set(key, v); return v;
   }catch{ return null; }
 }
+// Save a snow tile in memory and in the browser's cache.
 function snowCachePut(key, blob){
   const v = { blob, at: Date.now() }; snowMem.set(key, v);
   try{ caches.open(SNOW_CACHE).then(c => c.put(key, new Response(blob, { headers:{ 'content-type':'image/png', 'x-at': String(v.at) } }))).catch(() => {}); }catch{}
 }
+// NOAA snow-analysis image URL for one map tile.
 function snowTileUrl(z, x, y, size, salt){
   const R = 20037508.342789244, span = 2 * R / 2 ** z * (size / 256);
   const minx = -R + x * span, maxy = R - y * span;
@@ -634,6 +679,7 @@ async function snowTile(z, x, y, size, onBlob){
   try{ onBlob(await job); }catch(e){ if (!c) throw e; }
 }
 let SnowTilesCls = null;
+// Leaflet layer that draws snow-depth tiles onto canvases (from the cache when possible, else from NOAA).
 const SnowTiles = () => SnowTilesCls || (SnowTilesCls = L.GridLayer.extend({
   createTile(coords, done){
     const size = this.getTileSize(), tile = document.createElement('canvas');
@@ -649,6 +695,7 @@ const SnowTiles = () => SnowTilesCls || (SnowTilesCls = L.GridLayer.extend({
 }));
 /* fetch the national view's tiles quietly in the background so the screen appears ready */
 let snowWarmAt = 0;
+// Preload the national snow tiles in the background so the screen appears instantly.
 function warmSnow(){
   if (!inLower48() || !snowSeason() || Date.now() - snowWarmAt < SNOW_FRESH) return;
   snowWarmAt = Date.now();
@@ -684,6 +731,7 @@ function setMap2Interactive(on){
   if (!on && snowZoom){ snowZoom.remove(); snowZoom = null; }
   document.body.classList.toggle('map2-live', on);
 }
+// Touching or scrolling a zoomable map holds the rotation on that screen.
 function holdForExplore(){ if (document.body.classList.contains('map2-live') && !state.paused) togglePause(); }
 /* Let the person zoom and drag the map on this screen. Touching it holds the rotation here (▶ Resume carries on).
    onMove redraws anything that depends on the view; returns the cleanup that locks the map again. */
@@ -702,6 +750,7 @@ function explore(onMove, opts = {}){
     setMap2('obs');
   };
 }
+// National Snow Depth screen (zoomable).
 function showSnowMap(){
   snowLayer = snowLayer || L.layerGroup();
   snowLabels = snowLabels || L.layerGroup().addTo(snowLayer);
@@ -742,11 +791,13 @@ function showSnowMap(){
 /* ================= severe storm outlook (NOAA Storm Prediction Center, days 1-3) ================= */
 const SPC_CAT = { TSTM:[0,'General thunderstorms','#C1E9C1'], MRGL:[1,'Marginal','#66A366'], SLGT:[2,'Slight','#FFE066'],
   ENH:[3,'Enhanced','#FFA366'], MDT:[4,'Moderate','#E06666'], HIGH:[5,'High','#EE99EE'] };
+// Storm Prediction Center categorical outlooks for days 1–3.
 async function fetchSpc(){
   const days = await Promise.all([1, 2, 3].map(d => getJSON(`https://www.spc.noaa.gov/products/outlook/day${d}otlk_cat.lyr.geojson`).catch(() => null)));
   if (days.every(d => !d)) throw new Error('storm prediction center unavailable');
   return days.map(j => (j?.features || []).filter(f => f.geometry && SPC_CAT[f.properties.LABEL]));
 }
+// Is a point inside a polygon ring? (ray casting)
 function ringHas(ring, x, y){
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++){
@@ -755,10 +806,12 @@ function ringHas(ring, x, y){
   }
   return inside;
 }
+// Is a point inside a GeoJSON Polygon or MultiPolygon (and not in a hole)?
 function geomHas(g, lon, lat){
   const polys = g.type === 'Polygon' ? [g.coordinates] : g.type === 'MultiPolygon' ? g.coordinates : [];
   return polys.some(p => ringHas(p[0], lon, lat) && !p.slice(1).some(h => ringHas(h, lon, lat)));
 }
+// Risk level 0–5 of an outlook area.
 const spcLevel = f => SPC_CAT[f.properties.LABEL]?.[0] ?? -1;
 /* the highest category covering the location on day d (0-2), or null */
 function spcLocal(d){
@@ -766,8 +819,11 @@ function spcLocal(d){
   for (const f of state.spc?.[d] || []) if (geomHas(f.geometry, state.loc.lon, state.loc.lat) && (!best || spcLevel(f) > spcLevel(best))) best = f;
   return best ? best.properties.LABEL : null;
 }
+// Show the storm outlook when any day has a marginal risk or higher somewhere.
 const spcAvail = () => inLower48() && !!state.spc && state.spc.some(day => day.some(f => spcLevel(f) >= 1));
+// "Today", "Wednesday", ...
 const spcDayName = d => d === 0 ? 'Today' : state.wx ? dayName(state.wx.daily.time[d], true) : `Day ${d + 1}`;
+// "Your area: Slight risk (2 of 5)" for day d.
 function spcLocalText(d){
   const l = spcLocal(d);
   if (!l) return 'No severe risk for your area';
@@ -775,6 +831,7 @@ function spcLocalText(d){
   return lvl === 0 ? 'Your area: general thunderstorms' : `Your area: ${name} risk (${lvl} of 5)`;
 }
 let spcLayer = null, spcShowing = 0;
+// Draw one day's outlook areas.
 function drawSpcDay(d){
   spcShowing = d;
   spcLayer.clearLayers();
@@ -786,6 +843,7 @@ function drawSpcDay(d){
   $('#spcDay').innerHTML = `<small>DAY ${d + 1} · ${esc(spcDayName(d).toUpperCase())}</small>${esc(spcLocalText(d))}`;
   updateSub();
 }
+// Severe Storm Outlook screen: shows days 1, 2 and 3 in turn.
 function showSpc(){
   spcLayer = spcLayer || L.layerGroup();
   setMap2('spc');
@@ -798,6 +856,7 @@ function showSpc(){
   const ex = explore(null);
   return () => { clearTimeout(t1); clearTimeout(t2); ex(); };
 }
+// Narration for the storm outlook.
 function spcSpeak(){
   const l = spcLocal(0), any = state.spc[0].some(f => spcLevel(f) >= 1);
   const local = !l || SPC_CAT[l][0] === 0 ? 'No severe weather is expected in your area today' : `Your area is under a ${SPC_CAT[l][1].toLowerCase()} risk of severe storms today, level ${SPC_CAT[l][0]} of 5`;
@@ -818,6 +877,7 @@ function commuteWindows(){
   }
   return wins.map(w => commuteReport(w));
 }
+// Verdict and hazards for one commute window: ice, snow, fog, storms, heavy rain, crosswinds and sun glare.
 function commuteReport(w){
   const h = state.wx.hourly, off = (state.wx.utc_offset_seconds || 0) * 1000, I = w.idx;
   const temps = I.map(i => h.temperature_2m[i]), codes = I.map(i => h.weather_code[i]), pp = Math.max(...I.map(i => h.precipitation_probability[i] ?? 0));
@@ -844,6 +904,7 @@ function commuteReport(w){
   const verdict = { bad:'Leave extra time', warn:'Allow a few extra minutes', good:'Smooth commute' }[level];
   return { ...w, temp: temps[0], code, pp, haz, level, verdict, day: w.part === 'Morning' ? (sun.alt > -6 ? 1 : 0) : (sun.alt > -1 ? 1 : 0) };
 }
+// Drive Time Forecast screen.
 function renderDrive(){
   const ws = commuteWindows();
   $('#drive').innerHTML = ws.map(c => `<div class="panel drv">
@@ -852,6 +913,7 @@ function renderDrive(){
       <div class="drv-haz">${c.haz.length ? c.haz.map(([t, l]) => `<span class="hz ${l}">${l === 'bad' ? '⚠' : '•'} ${esc(t)}</span>`).join('') : '<span class="hz ok">✓ No travel problems expected</span>'}</div>
       <div class="drv-v ${c.level}">${c.verdict}</div></div>`).join('');
 }
+// Narration for the drive time forecast.
 function driveSpeak(){
   return 'Your drive time forecast. ' + commuteWindows().map(c => `${c.name}: ${cond(c.code).toLowerCase()}, around ${R(c.temp)} degrees. ` +
     (c.haz.length ? c.haz.map(x => x[0].toLowerCase()).join(', ') + '. ' : '') + c.verdict + '.').join(' ');
@@ -864,15 +926,21 @@ async function fetchTropOutlook(){
   if (!areas && !points) throw new Error('hurricane center outlook unavailable');
   return { areas: areas || [], points: points || [], motion: motion || [] };
 }
+// First coordinate of any GeoJSON geometry.
 const firstCoord = g => { let c = g.coordinates; while (Array.isArray(c[0])) c = c[0]; return c; };
+// Tropical outlook areas to show: all in the U.S., otherwise those within 4,000 km.
 function outlookShown(){
   const o = state.tropOutlook || { areas:[], points:[], motion:[] };
   const keep = f => { if (inUS()) return true; const [lon, lat] = firstCoord(f.geometry); return km(state.loc.lat, state.loc.lon, lat, lon) < 4000; };
   return { areas: o.areas.filter(keep), points: o.points.filter(keep), motion: o.motion.filter(keep) };
 }
+// "40%" or 40 -> 40 (null when missing).
 const pct = v => { const n = parseInt(String(v ?? '').replace(/[^0-9]/g, ''), 10); return isFinite(n) ? n : null; };
+// Color for a tropical outlook's 7-day risk (low yellow, medium orange, high red).
 const RISK_CLR = r => /high/i.test(r) ? '#ff3b30' : /med/i.test(r) ? '#ff9a1f' : '#ffd400';
+// Basin code -> Atlantic / Eastern Pacific / Central Pacific.
 const BASIN_NAME = b => /^a/i.test(b || '') ? 'Atlantic' : /^e/i.test(b || '') ? 'Eastern Pacific' : /^c/i.test(b || '') ? 'Central Pacific' : 'Tropics';
+// Draw tropical outlook areas, points and motion arrows.
 function drawOutlook(layer){
   const o = outlookShown();
   o.areas.forEach(f => { const c = RISK_CLR(f.properties.risk7day);
@@ -883,16 +951,20 @@ function drawOutlook(layer){
       html:`<div class="tx-mark" style="color:${c}">✕<span>${pct(p.prob2day) ?? '?'}% / ${pct(p.prob7day) ?? '?'}%</span></div>` }) }).addTo(layer); });
   return o;
 }
+// Disturbances with their 2- and 7-day chances, most likely first.
 function outlookItems(){
   const o = outlookShown(), src = o.points.length ? o.points : o.areas;
   return src.map(f => ({ basin: BASIN_NAME(f.properties.basin), p2: pct(f.properties.prob2day), p7: pct(f.properties.prob7day), risk: f.properties.risk7day || '' }))
     .sort((a, b) => (b.p7 ?? 0) - (a.p7 ?? 0));
 }
+// How many disturbances are being watched.
 const outlookCount = () => outlookItems().length;
+// Info box text for the tropical outlook.
 function outlookInfo(){
   return outlookItems().slice(0, 3).map(x => `<div class="ts"><div class="tn" style="color:${RISK_CLR(x.risk)}">✕ ${x.basin} disturbance</div>
     <div>Chance of forming: ${x.p2 ?? '?'}% in 2 days · ${x.p7 ?? '?'}% in 7 days</div></div>`).join('');
 }
+// All outlook shapes (used to zoom the map to them).
 function outlookFeatures(){ const o = outlookShown(); return [...o.areas, ...o.points]; }
 
 /* ================= overnight dimming and burn-in protection (kiosk / TV mode) ================= */
@@ -906,6 +978,7 @@ function checkDim(){
   if (params.has('dim')) on = true;      // ?dim forces it, for testing
   document.body.classList.toggle('dim', on);
 }
+// In kiosk mode, nudge the picture a few pixels every few minutes to avoid burn-in.
 function burnShift(){
   const tv = $('.tv'); if (!tv) return;
   if (!document.body.classList.contains('kiosk')){ tv.style.transform = ''; return; }
@@ -928,6 +1001,7 @@ function tenDayTrend(){
     : `Rain chances on ${wetDays.length} days — the best ${when(wetDays.sort((x, y) => y.p - x.p)[0].i).replace(/^(?!today|tomorrow)/, 'on ')}.`;
   return `${temp} ${rain}`;
 }
+// 10-Day Forecast screen.
 function renderTenDay(){
   const d = state.wx.daily, n = Math.min(10, d.time.length);
   let html = '';
@@ -949,8 +1023,11 @@ const CPC_CLR = {
   temp: { Above:['#ffd8a8','#ffb066','#ff8a3d','#f25a24','#d9301a','#b3170f','#800d0b'], Below:['#cfe5ff','#9cc8ff','#6aa6ff','#3d7dff','#2650d9','#1a33a8','#101f75'] },
   prcp: { Above:['#d4f2c4','#a6e08f','#74c95f','#45ad3a','#2a8a26','#186b18','#0d4f0d'], Below:['#f2dfc4','#e3c08f','#cf9a5c','#b07636','#8c5522','#6b3c14','#4d2a0c'] },
 };
+// Which color step a CPC probability falls in.
 const cpcStep = p => Math.max(0, CPC_STEPS.filter(s => p >= s).length - 1);
+// Fill color for a CPC outlook area.
 const cpcColor = (kind, f) => f.properties.cat === 'Normal' ? '#b9bdc9' : (CPC_CLR[kind][f.properties.cat] || CPC_CLR[kind].Above)[cpcStep(+f.properties.prob)];
+// NOAA CPC 8–14 day temperature and precipitation outlooks.
 async function fetchCpc(){
   const q = id => getJSON(`${CPC}${id}/query?` + new URLSearchParams({ where:'1=1', outFields:'prob,cat,start_date,end_date', outSR:4326, maxAllowableOffset:0.02, f:'geojson' }));
   const [temp, prcp] = await Promise.all([q(0), q(1)]);
@@ -960,6 +1037,7 @@ async function fetchCpc(){
   const any = t[0] || p[0];
   return { temp: t, prcp: p, start: +any.properties.start_date, end: +any.properties.end_date };
 }
+// "Dec 9 – Dec 15" for the outlook period.
 const cpcRange = () => { const c = state.cpc, o = { month:'short', day:'numeric', timeZone:'UTC' };
   return c ? `${new Date(c.start).toLocaleDateString('en-US', o)} – ${new Date(c.end).toLocaleDateString('en-US', o)}` : ''; };
 /* what the outlook says at the forecast location: { cat, prob } (the highest-probability area covering it) */
@@ -968,14 +1046,17 @@ function cpcLocal(kind){
   for (const f of state.cpc?.[kind] || []) if (geomHas(f.geometry, state.loc.lon, state.loc.lat) && (!best || +f.properties.prob >= +best.properties.prob)) best = f;
   return best ? { cat: best.properties.cat, prob: Math.round(+best.properties.prob) } : null;
 }
+// "60% chance colder than normal" for the location.
 function cpcWords(kind, l){
   if (!l) return 'No clear signal';
   const w = kind === 'temp' ? { Above:'warmer than normal', Below:'colder than normal', Normal:'near normal' }
                             : { Above:'wetter than normal', Below:'drier than normal', Normal:'near normal' };
   return l.cat === 'Normal' ? `Near normal (${l.prob}%)` : `${l.prob}% chance ${w[l.cat]}`;
 }
+// The 8–14 day outlook covers the lower 48 only.
 const cpcAvail = () => inLower48() && !!state.cpc;
 let cpcLayer = null, cpcKind = 'temp';
+// Draw the temperature or precipitation outlook with its legend.
 function drawCpc(kind){
   cpcKind = kind;
   cpcLayer.clearLayers();
@@ -989,6 +1070,7 @@ function drawCpc(kind){
   $('#cpcDay').innerHTML = `<small>${name} · ${esc(cpcRange().toUpperCase())}</small>Your area: ${esc(cpcWords(kind, cpcLocal(kind)))}`;
   updateSub();
 }
+// 8–14 Day Outlook screen: temperature, then precipitation.
 function showCpc(){
   cpcLayer = cpcLayer || L.layerGroup();
   setMap2('cpc');
@@ -999,6 +1081,7 @@ function showCpc(){
   const ex = explore(null);
   return () => { clearTimeout(t); ex(); };
 }
+// Narration for the 8–14 day outlook.
 function cpcSpeak(){
   const t = cpcLocal('temp'), p = cpcLocal('prcp'), s = state.cpc, o = { month:'long', day:'numeric', timeZone:'UTC' };
   const say = (kind, l) => !l ? null : l.cat === 'Normal' ? 'near-normal ' + (kind === 'temp' ? 'temperatures' : 'precipitation')
@@ -1062,13 +1145,18 @@ function fcheckLog(r){
   store.set(k, out);
   const v = Object.values(out); return { days: v.length, avg: v.reduce((a, x) => a + (x.h + x.l) / 2, 0) / v.length };
 }
+// How close a forecast high/low was: Spot on / Close / Off a bit / Missed.
 const missWord = eF => eF <= 1 ? 'Spot on!' : eF <= 3 ? 'Close' : eF <= 6 ? 'Off a bit' : 'Missed';
+// Color for missWord.
 const missClr = eF => eF <= 1 ? '#3ccf4e' : eF <= 3 ? '#8ff07a' : eF <= 6 ? '#ffd400' : '#ff4b3e';
+// Did the rain forecast verify? (forecast vs. observed)
 function rainCall(fc, ob){
   const t = imp() ? 0.01 : 0.3, wf = fc >= t, wo = ob >= t;
   return wf && wo ? ['Rain called correctly', '#3ccf4e'] : !wf && !wo ? ['Dry, as forecast', '#3ccf4e'] : wf ? ["Rain didn't show up", '#ffd400'] : ['Surprise rain', '#ff9a1f'];
 }
+// Rain amount text.
 const amt = v => imp() ? `${v.toFixed(2)}"` : `${v.toFixed(1)} mm`;
+// How Did We Do? screen: yesterday's forecast vs. what happened.
 function renderFcheck(){
   const r = state.fcheck; if (!r) return;
   const eh = Math.abs(toF(r.fc.hi) - toF(r.ob.hi)), el = Math.abs(toF(r.fc.lo) - toF(r.ob.lo)), worst = Math.max(eh, el);
@@ -1084,6 +1172,7 @@ function renderFcheck(){
      <div class="panel fc-verdict"><b>${verdict}</b>${wk.days >= 2 ? ` · Our average miss over ${wk.days} days: ${off(wk.avg)}°` : ''}
       <small>Actual: ${esc(r.ob.src)}</small></div>`;
 }
+// Narration for the forecast check.
 function fcheckSpeak(){
   const r = state.fcheck, eh = Math.abs(toF(r.fc.hi) - toF(r.ob.hi)), el = Math.abs(toF(r.fc.lo) - toF(r.ob.lo));
   return `How did we do? Yesterday we forecast a high of ${R(r.fc.hi)} and a low of ${R(r.fc.lo)}. ` +
@@ -1093,6 +1182,7 @@ function fcheckSpeak(){
 /* ================= winter weather center ================= */
 const WINTER_ALERT = /Winter Storm|Blizzard|Ice Storm|Winter Weather|Wind Chill|Freezing Rain|Lake Effect Snow|Snow Squall|Extreme Cold|Cold Weather/;
 const ICE_CODES = [56, 57, 66, 67];
+// Snow, ice and wind chill for the next 3 days, and whether winter weather is coming.
 function winterInfo(){
   const w = state.wx, d = w.daily, h = w.hourly, cmIn = v => (v || 0) / 2.54;
   const days = [0, 1, 2].filter(i => d.time[i]).map(i => {
@@ -1122,8 +1212,11 @@ function winterInfo(){
   const active = alerts.length > 0 || days.some(x => x.snowIn >= 0.1 || x.ice || toF(x.feels) <= 10);
   return { days, alerts, risk, why, weekend, target, active };
 }
+// Show the Winter Weather Center only when winter weather is coming.
 const winterAvail = () => !!state.wx && winterInfo().active;
+// Snow amount text (inches arrive as numbers).
 function snowAmt(inch){ if (inch < 0.1) return inch > 0.01 ? 'Trace' : '—'; return imp() ? `${inch < 1 ? inch.toFixed(1) : R(inch)}"` : `${R(inch * 2.54)} cm`; }
+// Winter Weather Center screen.
 function renderWinter(){
   const w = winterInfo(), d = state.wx.daily, RISK = { Low:'#3ccf4e', Moderate:'#ffd400', High:'#ff4b3e' };
   const card = x => `<div class="panel wday"><div class="dn">${x.i === 0 ? 'Today' : dayName(x.date, true)}</div>
@@ -1136,6 +1229,7 @@ function renderWinter(){
        ${w.weekend ? '<div class="w-none">No school — it\'s the weekend</div>' : `<div class="w-risk" style="background:${RISK[w.risk]}">${w.risk}</div><div class="w-why">${esc(w.why)}</div>`}
        <small>SkyWatch estimate — always check with your school district</small></div>`;
 }
+// Narration for the Winter Weather Center.
 function winterSpeak(){
   const w = winterInfo(), snowDays = w.days.filter(x => x.snowIn >= 0.1), iceDays = w.days.filter(x => x.ice);
   let t = 'Now, the Winter Weather Center. ';

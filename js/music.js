@@ -19,8 +19,11 @@ const Music = (() => {
         : { src: 'music/' + t.file, title: t.title || t.file });
     }catch{ files = []; }
   }
+  // Songs to play: ones picked in Settings this session, else music/playlist.json.
   const tracks = () => userFiles.length ? userFiles : files;
+  // A shuffled list of 0..n-1.
   function shuffle(n){ const a = [...Array(n).keys()]; for (let i = n - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+  // Play the next real song, reshuffling after each full pass.
   function playNext(){
     const list = tracks();
     if (!list.length) return;
@@ -94,14 +97,18 @@ const Music = (() => {
   ];
 
   /* ---------------- synth engine ---------------- */
+  // MIDI note number -> frequency in Hz.
   const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
   let noiseBuf = null;
+  // One second of white noise (for drums), made once and reused.
   function noise(ctx){
     if (noiseBuf && noiseBuf.sampleRate === ctx.sampleRate) return noiseBuf;
     noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
     const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     return noiseBuf;
   }
+  // Start one SkyWatch Radio track: build the mix (compressor, echo) and schedule its notes ahead of time.
+  // Returns controls to stop, duck, or pre-render it.
   function playStyle(ctx, st, startAt){
     const t0 = startAt ?? ctx.currentTime + 0.1;
     const master = ctx.createGain(); master.gain.setValueAtTime(0.0001, t0); master.gain.linearRampToValueAtTime(0.32 * st.gain, t0 + 2);
@@ -212,6 +219,7 @@ const Music = (() => {
   let station = (() => { try{ return localStorage.getItem('sw24.station') || 'mood'; }catch{ return 'mood'; } })();
   let moodFn = null;   // returns track names that suit the weather right now, best first
   const getCtx = () => { ctx = ctx || new (window.AudioContext || window.webkitAudioContext)(); if (ctx.state === 'suspended') ctx.resume().catch(() => {}); return ctx; };
+  // Which track next: the one chosen in Settings, one that suits the weather ("Match the weather"), or a shuffle.
   function pickStyle(){
     const fixed = STYLES.find(s => s.name === station);
     if (fixed) return fixed;
@@ -224,6 +232,7 @@ const Music = (() => {
     if (sPos >= sOrder.length){ sOrder = shuffle(STYLES.length); sPos = 0; if (current && STYLES[sOrder[0]] === current) sOrder.push(sOrder.shift()); }
     return STYLES[sOrder[sPos++]];
   }
+  // Crossfade to the next SkyWatch Radio track; a new one comes every few minutes unless one track is chosen.
   function startSynth(fade){
     const st = pickStyle(); current = st;
     synth?.stop(fade ? 2.5 : .6);
@@ -233,6 +242,7 @@ const Music = (() => {
     if (!STYLES.some(s => s.name === station)) trackTimer = setTimeout(() => { if (synthOn) startSynth(true); }, TRACK_MS);
   }
 
+  // Music on: real songs if there are any, else SkyWatch Radio.
   async function start(){
     on = true;
     await loadPlaylist();
@@ -244,20 +254,24 @@ const Music = (() => {
       order = []; pos = 0; playNext();
     } else startSynth(false);
   }
+  // Music off.
   function stop(){
     on = false; synthOn = false; clearTimeout(trackTimer);
     if (audio){ audio.pause(); audio.src = ''; audio = null; }
     if (synth){ synth.stop(); synth = null; }
     onTrack(null);
   }
+  // Skip to the next song or track.
   function next(){
     if (!on) return;
     if (audio) playNext(); else startSynth(true);
   }
+  // Turn the music down while the narrator speaks or the alarm sounds.
   function duck(down){
     if (audio) audio.volume = down ? VOL * 0.3 : VOL;
     if (synth) synth.duck(down);
   }
+  // Use audio files picked in Settings (this session only). Returns how many were usable.
   function addFiles(list){
     userFiles.forEach(t => URL.revokeObjectURL(t.src));
     userFiles = [...list].filter(f => f.type.startsWith('audio/') || /\.(mp3|m4a|ogg|wav|flac)$/i.test(f.name))
@@ -265,6 +279,7 @@ const Music = (() => {
     if (on){ stop(); start(); }
     return userFiles.length;
   }
+  // Choose the station: 'mood', 'all' (shuffle), or one track's name. Remembered across visits.
   function setStation(name){
     station = name || 'mood';
     try{ localStorage.setItem('sw24.station', station); }catch{}

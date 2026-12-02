@@ -39,6 +39,7 @@ function weatherStory(){
   if (dry >= 3) return { icon: d.weather_code[0] <= 2 ? 1 : 2, head: 'QUIET WEATHER', sub: `Dry ${dry >= n ? 'all week' : 'through ' + dayName(d.time[dry - 1], true)}, with highs ${T(Math.min(...d.temperature_2m_max.slice(0, dry)))}–${T(Math.max(...d.temperature_2m_max.slice(0, dry)))}`, tone: 'calm' };
   return { icon: d.weather_code[1], head: 'UNSETTLED WEATHER', sub: 'Several chances for rain or snow this week', tone: 'rain' };
 }
+// The Weather Story screen: the headline and explanation, plus a 3-day strip.
 function renderStory(){
   const s = weatherStory(), d = state.wx.daily;
   const strip = [0, 1, 2].map(i => `<div class="st-day"><b>${i === 0 ? 'Today' : dayName(d.time[i])}</b><span class="icon-wrap">${icon(d.weather_code[i], 1)}</span>
@@ -58,6 +59,7 @@ async function fetchFavs(){
       hi: data[i].daily.temperature_2m_max[0], lo: data[i].daily.temperature_2m_min[0] }));
   });
 }
+// Your Places screen: conditions now at each saved location.
 function renderFavs(){
   const f = state.favData; if (!f) return;
   $('#favGrid').innerHTML = f.map(p => `<div class="panel fav${p.key === locKey() ? ' here' : ''}"><div class="fn">${esc(p.name.split(',')[0])}<small>${esc(p.name.split(',').slice(1).join(',').trim())}</small></div>
@@ -68,6 +70,7 @@ function renderFavs(){
 
 /* ================= river gauges (NOAA National Water Prediction Service) ================= */
 const FLOOD = { no_flooding:['Normal', '#3ccf4e', 0], action:['Near flood', '#ffd400', 1], minor:['Minor flood', '#ff9a1f', 2], moderate:['Moderate flood', '#ff3b30', 3], major:['Major flood', '#d61ad6', 4] };
+// River gauges near the location with their stage, flood levels and forecast (NOAA NWPS, cached 30 minutes).
 async function fetchRivers(loc){
   return cached(`rivers-${locKey(loc)}`, 30 * 60e3, async () => {
     const box = r => getJSON('https://api.water.noaa.gov/nwps/v1/gauges?' + new URLSearchParams({ 'bbox.xmin': loc.lon - r * 1.4, 'bbox.ymin': loc.lat - r, 'bbox.xmax': loc.lon + r * 1.4, 'bbox.ymax': loc.lat + r, srid:'EPSG_4326' }));
@@ -86,8 +89,11 @@ async function fetchRivers(loc){
     });
   });
 }
+// Worst flood category among nearby gauges, now or forecast (0 = normal).
 const riverWorst = () => (state.rivers || []).reduce((m, r) => Math.max(m, FLOOD[r.cat]?.[2] ?? 0, FLOOD[r.fcCat]?.[2] ?? 0), 0);
+// Tidy a gauge name: "MISSISSIPPI RIVER AT LA CROSSE" -> lowercase "at", "near"...
 function riverName(n){ return n.replace(/\s+(at|near|above|below)\s+/i, m => ' ' + m.trim().toLowerCase() + ' ').replace(/\b(State Highway|Highway|Hwy)\b/g, 'Hwy'); }
+// River Levels screen.
 function renderRivers(){
   const rv = state.rivers; if (!rv) return;
   const ft = v => v == null ? '--' : `${v.toFixed(1)} ft`;
@@ -101,8 +107,10 @@ function renderRivers(){
 
 /* ================= wildfire smoke & drought ================= */
 const SMOKE = 'https://mapservices.weather.noaa.gov/raster/rest/services/air_quality/ndgd_smoke_sfc_1hr_avg_time/ImageServer/exportImage';
+// Show the smoke map only when fine particles from smoke are elevated here.
 const smokeAvail = () => inLower48() && (state.aq?.pm2_5 ?? 0) >= 20;
 let smokeLayer = null, droughtShown = false;
+// Wildfire Smoke screen: NOAA's near-surface smoke forecast image over the U.S.
 function showSmoke(){
   smokeLayer = smokeLayer || L.layerGroup();
   setMap2('smoke'); map2.invalidateSize();
@@ -115,6 +123,7 @@ function showSmoke(){
   L.marker([state.loc.lat, state.loc.lon], { interactive:false, icon: L.divIcon({ className:'', html:'<div class="loc-dot"></div>', iconSize:[14, 14], iconAnchor:[7, 7] }) }).addTo(smokeLayer);
   return () => setMap2('obs');
 }
+// Drought Monitor screen (this week's U.S. Drought Monitor map).
 function renderDrought(){
   if (droughtShown) return; droughtShown = true;
   $('#drought').innerHTML = `<img src="https://droughtmonitor.unl.edu/data/png/current/current_usdm.png?w=${Math.floor(Date.now() / 864e5)}" alt="U.S. Drought Monitor map" loading="lazy">
@@ -130,6 +139,7 @@ async function tideStations(){
   store.set(k, { at: Date.now(), list });
   return list;
 }
+// Next high and low tides from the nearest NOAA tide station within 60 km (cached 6 hours).
 async function fetchTides(loc){
   if (!inUS()) return null;
   return cached(`tides-${locKey(loc)}`, 6 * 3600e3, async () => {
@@ -140,6 +150,7 @@ async function fetchTides(loc){
     return { station: st.name, list: (j.predictions || []).map(p => ({ t: p.t, v: +p.v, hi: p.type === 'H' })) };
   });
 }
+// "Next High Tide 3:42 pm · 5.1 ft" rows for the Marine screen.
 function tideRows(){
   const t = state.tides; if (!t?.list?.length) return [];
   const now = Date.now(), off = (state.wx?.utc_offset_seconds || 0) * 1000;
@@ -155,6 +166,7 @@ function goldenHours(dayIdx){
   const pmStart = nextCross('Sun', start + 12 * 3600e3, 6, false), pmEnd = pmStart && nextCross('Sun', pmStart, -4, false);
   return { am: [amStart, amEnd], pm: [pmStart, pmEnd] };
 }
+// Golden hour range text ("7:05 am–7:41 am").
 const ghFmt = r => r[0] && r[1] ? `${fmtTime(r[0])}–${fmtTime(r[1])}` : '--';
 
 /* ================= first & last frost (NOAA ACIS, 30 years of daily lows) ================= */
@@ -176,6 +188,7 @@ async function fetchFrost(loc){
     return { last: med(last), first: med(first), years: Object.keys(byYear).length, station: st.name };
   });
 }
+// Average last spring and first fall frost dates, days until each, and the growing season length.
 function frostInfo(){
   const f = state.frost; if (!f || f.last == null || f.first == null) return null;
   const { y, m, d } = locNow(), today = Date.UTC(y, m - 1, d), toDate = (yr, doy) => new Date(Date.UTC(yr, 0, 1) + doy * 864e5);
@@ -186,7 +199,9 @@ function frostInfo(){
   const growing = Math.round(f.first - f.last);
   return { last: fmt(lastD), first: fmt(firstD), growing, toLast: days(nextLast), toFirst: days(nextFirst), inSeason: today > lastD && today < firstD, f };
 }
+// Show Frost & Growing Season in spring (Feb–May) and fall (Aug–Oct).
 function frostAvail(){ const fi = frostInfo(); if (!fi) return false; const m = locNow().m; return [2, 3, 4, 5, 8, 9, 10].includes(m); }
+// Frost & Growing Season screen.
 function renderFrost(){
   const fi = frostInfo(); if (!fi) return;
   const big = fi.inSeason ? [fi.toFirst, 'days until the average first fall frost'] : [fi.toLast, 'days until the average last spring frost'];
@@ -205,6 +220,7 @@ const AIRPORTS = [['ATL','Atlanta',33.64,-84.43],['ORD','Chicago',41.98,-87.90],
   ['CLT','Charlotte',35.21,-80.94],['PHX','Phoenix',33.43,-112.01],['IAH','Houston',29.98,-95.34],['MCO','Orlando',28.43,-81.31],
   ['EWR','Newark',40.69,-74.17],['MIA','Miami',25.79,-80.29],['LAS','Las Vegas',36.08,-115.15],['SLC','Salt Lake City',40.79,-111.98]]
   .map(([iata, city, lat, lon]) => ({ iata, city, lat, lon }));
+// Name of a holiday travel period happening now (Thanksgiving, Christmas…), or null.
 function holidayTrip(){
   if (!inUS()) return null;
   const { y, m, d } = locNow(), today = Date.UTC(y, m - 1, d);
@@ -217,6 +233,7 @@ function holidayTrip(){
   }
   return params.get('holiday') || null;
 }
+// Weather now and tomorrow at major U.S. airports (holiday travel).
 async function fetchAirports(){
   return cached(`airports2-${settings.units}`, 30 * 60e3, async () => {
     const data = await multiFetch(AIRPORTS, { current:'temperature_2m,weather_code,is_day,wind_gusts_10m,visibility', daily:'weather_code,precipitation_probability_max', forecast_days:2 });
@@ -224,6 +241,7 @@ async function fetchAirports(){
       gust: data[i].current.wind_gusts_10m, vis: data[i].current.visibility, code1: data[i].daily.weather_code[1], pp1: data[i].daily.precipitation_probability_max[1] }));
   });
 }
+// Weather delay risk at an airport: snow/ice, storms, low visibility or strong wind.
 function delayRisk(a){
   const gustMph = imp() ? a.gust : a.gust / 1.609, c = a.code;
   if (SNOW_CODES.includes(c) || [56, 57, 66, 67].includes(c)) return ['Delays likely', '#ff4b3e', 'Snow/ice'];
@@ -233,6 +251,7 @@ function delayRisk(a){
   if (c >= 63) return ['Minor delays', '#ffd400', 'Rain'];
   return ['On time', '#3ccf4e', ''];
 }
+// Holiday Travel screen.
 function renderAirports(){
   const a = state.airports; if (!a) return;
   $('#airports').innerHTML = `<div class="rv-head ap"><span>AIRPORT</span><span></span><span>NOW</span><span>OUTLOOK</span></div>` +
@@ -256,6 +275,7 @@ function iceInches(){
   for (const v of t){ if (v == null) continue; fdd = v < 32 ? fdd + (32 - v) : Math.max(0, fdd - (v - 32) * 2); }
   return { fdd, inches: 0.5 * Math.sqrt(fdd) };
 }
+// Deer hunting rating for a day (fall and winter, northern places): cold fronts, wind and rain.
 function huntingRow(i){
   const m = locNow().m; if (!(state.loc.lat > 35 && (m >= 9 || m <= 1))) return null;
   const d = state.wx.daily, wind = imp() ? d.wind_speed_10m_max[i] : d.wind_speed_10m_max[i] / 1.609, code = d.weather_code[i];
@@ -266,6 +286,7 @@ function huntingRow(i){
   if (wind < 12 && code < 61) return ['Deer Hunting', 'Good', `Light winds${dir != null ? ` from ${compass(dir)}` : ''} — good for stands`];
   return ['Deer Hunting', 'Fair', wind >= 12 ? `Breezy from ${dir != null ? compass(dir) : 'varying directions'}` : 'Some precipitation'];
 }
+// Ice fishing rating from estimated ice thickness (northern places in winter).
 function iceRow(){
   const m = locNow().m; if (!(state.loc.lat > 38 && (m >= 11 || m <= 3))) return null;
   const ice = iceInches(); if (!ice || ice.fdd < 20) return null;
@@ -282,10 +303,12 @@ function shareLink(){
   if (state.segId && state.segId !== 'current') u.searchParams.set('seg', state.segId);
   return u.toString();
 }
+// Brief message at the bottom of the window ("Link copied").
 function toast(msg){
   let t = $('#toast'); if (!t){ t = document.createElement('div'); t.id = 'toast'; t.className = 'toast'; document.body.appendChild(t); }
   t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), 3500);
 }
+// Share or copy a link to this city and screen.
 async function shareNow(){
   const url = shareLink(), title = `SkyWatch 24 — ${state.loc.name}`;
   try{ if (navigator.share && matchMedia('(pointer:coarse)').matches){ await navigator.share({ title, url }); return; } }catch{ return; }
@@ -297,18 +320,22 @@ async function shareNow(){
    The TV listens on a private, random channel name; the phone page sends commands to it.
    Anyone who knows the channel name could send commands, so it's long and random, and you can make a new one. */
 const NTFY = 'https://ntfy.sh/';
+// This screen's private remote-control channel name (random, saved in settings).
 function remoteId(){
   if (!settings.remoteId){ settings.remoteId = 'sw24-' + [...crypto.getRandomValues(new Uint8Array(10))].map(b => b.toString(16).padStart(2, '0')).join(''); saveSettings(); }
   return settings.remoteId;
 }
+// Link that opens the phone remote for this screen.
 const remoteUrl = () => `${location.origin}${location.pathname}?remote=${remoteId()}`;
 let remoteES = null;
+// Listen for phone-remote commands on this screen's ntfy.sh channel.
 function listenRemote(){
   if (params.has('remote') || !location.protocol.startsWith('http')) return;
   try{ remoteES?.close(); }catch{}
   remoteES = new EventSource(NTFY + remoteId() + '/sse');
   remoteES.onmessage = e => { try{ const m = JSON.parse(e.data); if (m.event === 'message') remoteCommand(JSON.parse(m.message)); }catch{} };
 }
+// Carry out a command from the phone remote.
 function remoteCommand(c){
   if (!c || !c.cmd) return;
   const seg = id => { const s = buildRotation().find(x => x.id === id); if (s){ if (!state.paused) togglePause(); showSegment(s); } };
@@ -317,6 +344,7 @@ function remoteCommand(c){
      city: () => c.q && search(String(c.q).slice(0, 80)), seg: () => seg(c.id), home: () => { if (state.paused) togglePause(); showSegment(buildRotation()[0]); } }[c.cmd] || (() => {}))();
   toast(`📱 Remote: ${c.label || c.cmd}`);
 }
+// Show the phone-remote QR code and link.
 async function openRemoteDialog(){
   const dlg = $('#remoteDlg'), url = remoteUrl();
   $('#remoteLink').textContent = url; $('#remoteLink').href = url;
@@ -388,9 +416,12 @@ const ES_CRAWL = [[/Only (\d+) days until Christmas!/g, '¡Faltan $1 días para 
   [/Winds calm/g, 'Vientos en calma'], [/Winds /g, 'Vientos del '], [/ at (\d)/g, ' a $1'], [/Tomorrow:/g, 'Mañana:'], [/, high /g, ', máxima '], [/Air quality:/g, 'Calidad del aire:'],
   [/Updated /g, 'Actualizado '], [/Stay tuned to SkyWatch 24 for your local forecast/g, 'Siga con SkyWatch 24 para su pronóstico local'], [/ and /g, ' y '],
   [/Now playing:/g, 'Sonando:'], [/Forecaster's note:/g, 'Nota del meteorólogo:'], [/ in effect/g, ' en efecto'], [/ until /g, ' hasta ']];
+// Is Spanish on?
 const isEs = () => settings.lang === 'es';
+// Spanish for a known English phrase (or the phrase unchanged).
 const tr = s => (isEs() && typeof s === 'string' && ES[s.trim()]) || s;
 let esBusy = false;
+// Replace known English text on the page with Spanish.
 function translatePage(){
   if (!isEs() || esBusy) return; esBusy = true;
   try{
@@ -399,7 +430,9 @@ function translatePage(){
     const ph = $('#searchInput'); if (ph) ph.placeholder = 'Ciudad o código postal';
   }finally{ esBusy = false; }
 }
+// Translate the crawl's common phrases to Spanish.
 function translateCrawl(html){ if (!isEs()) return html; for (const [re, to] of ES_CRAWL) html = html.replace(re, to); return html; }
+// Turn on Spanish: translate the page now and whenever it changes.
 function setupSpanish(){
   document.documentElement.lang = isEs() ? 'es' : 'en';
   if (!isEs()) return;
