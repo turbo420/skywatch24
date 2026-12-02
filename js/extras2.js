@@ -340,7 +340,7 @@ function remoteCommand(c){
   if (!c || !c.cmd) return;
   const seg = id => { const s = buildRotation().find(x => x.id === id); if (s){ if (!state.paused) togglePause(); showSegment(s); } };
   ({ next: () => goSeg(1), prev: () => goSeg(-1), hold: () => togglePause(), music: () => $('#btnMusic').click(), narrator: () => $('#btnVoice').click(),
-     units: () => $('#btnUnits').click(), kiosk: () => setKiosk(!document.body.classList.contains('kiosk')), skip: () => Music.next(),
+     units: () => $('#btnUnits').click(), kiosk: () => { const on = !document.body.classList.contains('kiosk'); setKiosk(on, true); c.label = on ? 'Kiosk on' : 'Kiosk off'; }, skip: () => Music.next(),
      city: () => c.q && search(String(c.q).slice(0, 80)), seg: () => seg(c.id), home: () => { if (state.paused) togglePause(); showSegment(buildRotation()[0]); } }[c.cmd] || (() => {}))();
   toast(`📱 Remote: ${c.label || c.cmd}`);
 }
@@ -366,7 +366,7 @@ function startRemotePage(id){
     <div class="rm-logo">${$('.top .logo').outerHTML}</div><h1>Remote</h1>
     <div class="rm-pad"><button data-c="prev" data-l="Previous">◀</button><button data-c="hold" data-l="Hold / Resume" class="big">❚❚ / ▶</button><button data-c="next" data-l="Next">▶</button></div>
     <div class="rm-grid"><button data-c="home" data-l="Start over">⟲ Start over</button><button data-c="music" data-l="Music">♪ Music</button><button data-c="skip" data-l="Next song">⏭ Song</button>
-      <button data-c="narrator" data-l="Narrator">🗣 Narrator</button><button data-c="units" data-l="°F/°C">°F / °C</button><button data-c="kiosk" data-l="Full screen">⛶ Full screen</button></div>
+      <button data-c="narrator" data-l="Narrator">🗣 Narrator</button><button data-c="units" data-l="°F/°C">°F / °C</button><button data-c="kiosk" data-l="Kiosk mode">⛶ Kiosk</button></div>
     <h2>Jump to</h2><div class="rm-grid">${segs.map(([sid, n]) => `<button data-c="seg" data-id="${sid}" data-l="${n}">${n}</button>`).join('')}</div>
     <h2>Change city</h2><form class="rm-city"><input placeholder="City or ZIP" aria-label="City or ZIP"><button>Go</button></form>
     <div class="rm-status" id="rmStatus" aria-live="polite"></div></div>`);

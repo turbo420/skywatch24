@@ -1951,10 +1951,18 @@ $('#btnVoice').onclick = () => {
 /* kiosk */
 let idleTimer;
 // Full-screen TV mode (overnight dimming and burn-in protection only run in this mode).
-function setKiosk(on){
+function setKiosk(on, remote){
   document.body.classList.toggle('kiosk', on);
   setTimeout(() => { checkDim(); burnShift(); }, 0);
-  if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {});
+  if (on && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {
+    // Browsers only allow full screen right after a click or key press on this computer (not from the phone remote).
+    // Kiosk mode is on anyway; the next click or key press here finishes the job.
+    if (!remote) return;
+    const go = () => { off(); if (document.body.classList.contains('kiosk') && !document.fullscreenElement) document.documentElement.requestFullscreen?.().catch(() => {}); };
+    const off = () => { removeEventListener('pointerdown', go, true); removeEventListener('keydown', go, true); };
+    addEventListener('pointerdown', go, true); addEventListener('keydown', go, true);
+    setTimeout(() => toast('Kiosk mode on — click this screen once (or press F11) for full screen'), 2600);
+  });
   if (!on && document.fullscreenElement) document.exitFullscreen?.();
   setTimeout(() => { map.invalidateSize(); map2.invalidateSize(); fitCrawl(); }, 300);
 }
