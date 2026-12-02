@@ -29,14 +29,15 @@ async function fetchNatMap(){
 }
 let natLayer = null, windLayer = null, map2Mode = 'obs';
 function setMap2(mode){
-  natLayer = natLayer || L.layerGroup(); windLayer = windLayer || L.layerGroup(); snowLayer = snowLayer || L.layerGroup(); spcLayer = spcLayer || L.layerGroup(); cpcLayer = cpcLayer || L.layerGroup(); smokeLayer = smokeLayer || L.layerGroup();
+  natLayer = natLayer || L.layerGroup(); windLayer = windLayer || L.layerGroup(); snowLayer = snowLayer || L.layerGroup(); spcLayer = spcLayer || L.layerGroup(); cpcLayer = cpcLayer || L.layerGroup(); smokeLayer = smokeLayer || L.layerGroup(); xLayer = xLayer || L.layerGroup();
   map2Mode = mode;
-  [[obsLayer, 'obs'], [natLayer, 'nat'], [windLayer, 'wind'], [snowLayer, 'snow'], [spcLayer, 'spc'], [cpcLayer, 'cpc'], [smokeLayer, 'smoke']].forEach(([l, m]) => m === mode ? map2.addLayer(l) : map2.removeLayer(l));
+  [[obsLayer, 'obs'], [natLayer, 'nat'], [windLayer, 'wind'], [snowLayer, 'snow'], [spcLayer, 'spc'], [cpcLayer, 'cpc'], [smokeLayer, 'smoke'], [xLayer, 'x']].forEach(([l, m]) => m === mode ? map2.addLayer(l) : map2.removeLayer(l));
   document.body.classList.toggle('map2-wind', mode === 'wind');
   document.body.classList.toggle('map2-snow', mode === 'snow');
   document.body.classList.toggle('map2-spc', mode === 'spc');
   document.body.classList.toggle('map2-cpc', mode === 'cpc');
   document.body.classList.toggle('map2-smoke', mode === 'smoke');
+  document.body.classList.toggle('map2-x', mode === 'x');
 }
 function positionNatMap(){
   map2.invalidateSize();

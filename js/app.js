@@ -19,7 +19,7 @@ const params = new URLSearchParams(location.search);
 
 const settings = Object.assign(
   { era:'80s', icons:'smooth', shape:'classic', narrator:false, cycleFavs:false, units:'imperial', disabled:[],
-    lightning:true, alarm:true, on8s:true, season:true, bumpers:true, captions:true, crawlSpeed:'normal', dim:'23-6', lang:'en' },
+    lightning:true, alarm:true, on8s:true, season:true, bumpers:true, captions:true, crawlSpeed:'normal', dim:'23-6', lang:'en', notify:false, crt:false, order:[] },
   store.get('sw24.settings') || {}
 );
 const saveSettings = () => store.set('sw24.settings', settings);
@@ -27,7 +27,7 @@ const saveSettings = () => store.set('sw24.settings', settings);
 const state = {
   loc: store.get('sw24.loc') || null,
   favs: store.get('sw24.favs') || [],
-  wx:null, aq:null, marine:null, alerts:[], natWarnings:null, nwsText:null, regional:null, travel:null, tropical:null, climate:null, natmap:null, wind:null, aurora:null, quakes:null, spc:null, tropOutlook:null, cpc:null, fcheck:null, favData:null, rivers:null, tides:null, frost:null, airports:null, iceHist:null,
+  wx:null, aq:null, marine:null, alerts:[], natWarnings:null, nwsText:null, regional:null, travel:null, tropical:null, climate:null, natmap:null, wind:null, aurora:null, quakes:null, spc:null, tropOutlook:null, cpc:null, fcheck:null, favData:null, rivers:null, tides:null, frost:null, airports:null, iceHist:null, snowClim:null, snowFc:null, wssi:null, lsr:null, tchange:null, week:null,
   updated:null, offline:false, nowPlaying:null, meta:{},
   segId:null, paused:false, timer:null, cleanup:null, firstShow:true,
 };
@@ -113,6 +113,7 @@ async function fetchWeather(loc){
     current: 'temperature_2m,relative_humidity_2m,apparent_temperature,is_day,weather_code,wind_speed_10m,wind_direction_10m,wind_gusts_10m,pressure_msl,dew_point_2m,visibility',
     hourly: 'temperature_2m,weather_code,precipitation_probability,is_day,cloud_cover,snow_depth,visibility,wind_gusts_10m,snowfall',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,sunrise,sunset,uv_index_max,daylight_duration,wind_speed_10m_max,wind_direction_10m_dominant,apparent_temperature_max,apparent_temperature_min,snowfall_sum',
+    minutely_15: 'precipitation,snowfall', forecast_minutely_15: 13, past_minutely_15: 1,
     ...unitParams(), timezone: 'auto', forecast_days: 10,
   });
   try{
@@ -309,6 +310,12 @@ const SOURCES = {
   frost:    { label:'Frost dates (NOAA ACIS)',        every:24 * 3600e3, staleAfter:40 * 864e5, us:true },
   airports: { label:'Holiday airports (Open-Meteo)',  every:30 * 60e3, staleAfter:90 * 60e3, us:true },
   icehist:  { label:'Ice history (Open-Meteo)',       every:6 * 3600e3, staleAfter:24 * 3600e3 },
+  snowclim: { label:'Snow climate (NOAA ACIS)',       every:12 * 3600e3, staleAfter:3 * 864e5, us:true },
+  snowfc:   { label:'Snowfall forecast map (Open-Meteo)', every:3 * 3600e3, staleAfter:9 * 3600e3 },
+  wssi:     { label:'Winter storm severity (NOAA WPC)', every:60 * 60e3, staleAfter:6 * 3600e3, us:true },
+  lsr:      { label:'Storm reports (NWS)',            every:20 * 60e3, staleAfter:2 * 3600e3, us:true },
+  tchange:  { label:'Temperature change map (Open-Meteo)', every:60 * 60e3, staleAfter:3 * 3600e3, us:true },
+  week:     { label:'Week in review (Open-Meteo)',    every:3 * 3600e3, staleAfter:12 * 3600e3 },
 };
 const health = {};   // name -> { ok, at, err, errAt, fails, nextTry, busy, stale }
 let locSeq = 0;      // bumps when the location or units change, so old results are thrown away
@@ -370,6 +377,7 @@ async function loadAll(force){
     state.alerts = v || []; meta('alerts', Date.now());
     if (params.has('testalert')) state.alerts.unshift(testAlert());
     setTimeout(checkSevere, 150);
+    try{ notifyAlerts(); }catch{}
   });
   want('tropical', () => fetchTropical(), v => { state.tropical = v; meta('tropical', Date.now()); });
   want('climate', () => fetchClimate(loc), r => { state.climate = r.v; meta('climate', r.at, r.stale); });
@@ -391,6 +399,12 @@ async function loadAll(force){
     if (v?.periods) state.nwsText = v.periods;
     if (v?.place && state.loc.name === 'Your Location'){ state.loc.name = v.place; store.set('sw24.loc', state.loc); }
   });
+  { const mo = locNow().m; if (mo >= 10 || mo <= 4) want('snowclim', () => fetchSnowClim(loc), r => { state.snowClim = r?.v || null; }); }
+  if (snowFcWanted()) want('snowfc', () => fetchSnowFc(loc), r => { state.snowFc = r.v; meta('snowfc', r.at, r.stale); });
+  if (snowSeason()) want('wssi', () => fetchWssi(), v => { state.wssi = v; meta('wssi', Date.now()); });
+  want('lsr', () => fetchLsr(loc), v => { state.lsr = v; meta('lsr', Date.now()); });
+  want('tchange', () => fetchTchange(loc), r => { state.tchange = r.v; meta('tchange', r.at, r.stale); });
+  if (recapDay()) want('week', () => fetchWeekRecap(loc), r => { state.week = r.v; meta('week', r.at, r.stale); });
   want('natWarn', () => fetchNationalWarnings(), v => { state.natWarnings = v; });
 
   const seq = locSeq;
@@ -421,6 +435,7 @@ function renderAll(){
   renderTravel(); renderAirQ(); renderMarine(); renderAlmanac(); renderRegional(); renderWarnings();
   renderWeekend(); renderTropical(); applySeason();
   for (const fn of [renderDayparts, renderNatMap, renderAurora, renderQuakes, renderSky, renderActivities, renderComfort, renderStory, renderFavs, renderRivers, renderFrost, renderAirports]) try{ fn(); }catch(e){ console.warn(fn.name, e); }
+  try{ renderSidecar(); }catch(e){ console.warn('sidecar', e); }
   renderCrawl(); updateFavBtn();
   if (state.segId) showSegment(currentSeg() || buildRotation()[0], true); // refresh dynamic bits in place
 }
@@ -1478,6 +1493,7 @@ const SEGS = [
     dur:() => Math.min(state.alerts.length, 3) * 10000,
     show:() => pager(Math.min(state.alerts.length, 3), 10000, renderAlert),
     speak(){ const a = state.alerts[0]; return `Attention. A ${a.event} is in effect for your area. ${a.headline || ''}`; } },
+  { id:'nowcast', el:'nowcast', title:'Next Few Hours', sub:'Rain & snow, 15 minutes at a time', dur:11000, avail:() => nowcastAvail(), show(){ renderNowcast(); }, speak:() => nowcastSpeak() },
   { id:'story', el:'story', title:'The Weather Story', dur:10000, show(){ renderStory(); },
     speak(){ const s = weatherStory(); return `The weather story. ${s.head.toLowerCase().replace(/^./, c => c.toUpperCase())}. ${s.sub}.`; } },
   { id:'daypart', el:'daypart', title:"Today's Forecast", dur:12000, show(){ renderDayparts(); },
@@ -1504,6 +1520,9 @@ const SEGS = [
     speak(){ const d = state.wx.daily; return 'Your extended forecast. ' + [1, 2, 3].map(i => `${dayName(d.time[i], true)}, ${cond(d.weather_code[i]).toLowerCase()}, with a high of ${R(d.temperature_2m_max[i])}.`).join(' '); } },
   { id:'winter', el:'winter', title:'Winter Weather Center', sub:() => `Next 3 days · ${state.loc.name}`, dur:15000, avail:() => winterAvail(),
     show(){ renderWinter(); }, speak:() => winterSpeak() },
+  { id:'snowfc', el:'regional', title:'Snowfall Forecast', sub:() => `Next 3 days · ${state.loc.name}`, dur:16000, avail:() => snowFcAvail(), show:() => showSnowFc(), speak:() => snowFcSpeak() },
+  { id:'wssi', el:'regional', title:'Winter Storm Severity', sub:'Expected impacts · NOAA WPC', dur:15000, avail:() => wssiAvail(), show:() => showWssi(), speak:() => wssiSpeak() },
+  { id:'lsr', el:'regional', title:'Storm Reports', sub:'Past 48 hours · National Weather Service', dur:16000, avail:() => lsrAvail(), show:() => showLsr(), speak:() => lsrSpeak() },
   { id:'tenday', el:'tenday', title:'10-Day Forecast', dur:15000, avail:() => !!state.wx && state.wx.daily.time.length >= 10, show(){ renderTenDay(); },
     speak(){ const d = state.wx.daily; return `Here's your 10-day outlook. ${tenDayTrend()} Highs range from ${R(Math.min(...d.temperature_2m_max.slice(0, 10)))} to ${R(Math.max(...d.temperature_2m_max.slice(0, 10)))} degrees.`; } },
   { id:'cpc', el:'regional', title:'8–14 Day Outlook', sub:() => `${cpcKind === 'temp' ? 'Temperature' : 'Precipitation'} · ${cpcRange()} · NOAA CPC`,
@@ -1518,6 +1537,7 @@ const SEGS = [
     show:() => { setMap2('nat'); positionNatMap(); return explore(renderNatMap); },
     speak(){ const n = state.natmap || [], hot = n.reduce((a, b) => b.hi > a.hi ? b : a, n[0]), cold = n.reduce((a, b) => b.lo < a.lo ? b : a, n[0]);
       return `Across the nation today, the warm spot is ${hot.name} at ${R(hot.hi)}, while ${cold.name} drops to ${R(cold.lo)}.`; } },
+  { id:'tchange', el:'regional', title:'24-Hour Temp Change', sub:'Compared with this time yesterday', dur:13000, avail:() => tchangeAvail(), show:() => showTchange(), speak:() => tchangeSpeak() },
   { id:'spc', el:'regional', title:'Severe Storm Outlook', sub:() => `Day ${spcShowing + 1} · ${spcDayName(spcShowing)} · NOAA Storm Prediction Center`,
     dur:20500, avail:() => spcAvail(), show:() => showSpc(), speak:() => spcSpeak() },
   { id:'smoke', el:'regional', title:'Wildfire Smoke', sub:'Near-surface smoke forecast · NOAA', dur:13000, avail:() => smokeAvail(), show:() => showSmoke(),
@@ -1526,6 +1546,8 @@ const SEGS = [
     speak:() => "Here's this week's U.S. Drought Monitor." },
   { id:'snowmap', el:'regional', title:'National Snow Depth', sub:'NOAA snow analysis', dur:14000, avail:() => inLower48() && snowSeason(),
     show:() => showSnowMap(), prepare:() => warmSnow(), speak:() => "Here's a look at the snow on the ground across the nation, from NOAA's latest snow analysis." },
+  { id:'seasnow', el:'seasnow', title:'Season Snowfall', sub:() => `${state.snowClim.season}–${String(state.snowClim.season + 1).slice(2)} season so far`, dur:12000, avail:() => seasonSnowAvail(), show(){ renderSeasonSnow(); }, speak:() => seasonSnowSpeak() },
+  { id:'xmas', el:'xmas', title:'White Christmas Watch', sub:() => `${25 - locNow().d} day${25 - locNow().d === 1 ? '' : 's'} until Christmas`, dur:12000, avail:() => xmasAvail(), show(){ renderXmas(); }, speak:() => xmasSpeak() },
   { id:'national', el:'radar', title:() => inLower48() ? 'National Radar' : 'Wide Area Radar', sub:() => inLower48() ? 'United States' : null,
     dur:20000, show:() => { setMapMode('radar', nationalView); }, prepare:() => { map.invalidateSize(); nationalView(); }, speak:() => "Now, a look at radar across the nation." },
   { id:'satellite', el:'radar', title:'Satellite', dur:18000, avail:() => !!satSource(), sub:() => inLower48() ? 'Infrared — North America' : null,
@@ -1563,6 +1585,7 @@ const SEGS = [
     speak(){ const { near, world } = quakeLists(); const top = near[0] || world[0]; return top ? `In the earthquake report, a magnitude ${top.mag.toFixed(1)} quake struck ${top.place.replace(/^\d+ ?km [NSEW]+ of /, 'near ')}.` : ''; } },
   { id:'fcheck', el:'fcheck', title:'How Did We Do?', sub:() => state.fcheck ? `Yesterday's forecast vs. what happened · ${dayName(state.fcheck.date, true)}` : '',
     dur:12000, avail:() => !!state.fcheck, show(){ renderFcheck(); }, speak:() => fcheckSpeak() },
+  { id:'recap', el:'recap', title:'The Week in Review', sub:'The past 7 days', dur:13000, avail:() => recapAvail(), show(){ renderRecap(); }, speak:() => recapSpeak() },
   { id:'frost', el:'frost', title:'Frost & Growing Season', dur:11000, avail:() => frostAvail(), show(){ renderFrost(); },
     speak(){ const f = frostInfo(); return f.inSeason ? `The average first frost here is ${f.first}, about ${f.toFirst} days away.` : `The average last spring frost here is ${f.last}, about ${f.toLast} days away.`; } },
   { id:'almanac', el:'almanac', title:'Almanac', dur:11000,
@@ -1573,7 +1596,7 @@ const SEGS = [
 const val = v => typeof v === 'function' ? v() : v;
 function buildRotation(){
   if (!state.wx) return SEGS.filter(s => s.id === 'current');
-  return SEGS.filter(s => (s.fixed || !settings.disabled.includes(s.id)) && (!s.avail || s.avail()));
+  return orderedSegs().filter(s => (s.fixed || !settings.disabled.includes(s.id)) && (!s.avail || s.avail()));
 }
 const currentSeg = () => buildRotation().find(s => s.id === state.segId);
 function pager(n, ms, render){
@@ -1799,6 +1822,8 @@ function onResize(){
     else if (s?.id === 'natmap'){ map2.invalidateSize(); renderNatMap(); }
     else if (s?.id === 'cpc') map2.invalidateSize();
     else if (s?.id === 'spc') map2.invalidateSize();
+    else if (s?.id === 'tchange'){ map2.invalidateSize(); renderTchange(); }
+    else if (map2Mode === 'x') map2.invalidateSize();
     else if (s?.id === 'snowmap'){ map2.invalidateSize(); placeSnowLabels(); }   // keep whatever zoom you chose
     else if (s?.id === 'wind'){ map2.invalidateSize(); startWind(); }
     else if (s?.el === 'radar' && s.prepare) s.prepare();
@@ -1821,6 +1846,8 @@ document.addEventListener('keydown', e => {
 function applyLook(){
   document.body.dataset.era = settings.era;
   document.body.classList.toggle('fill', settings.shape === 'fill');
+  document.body.classList.toggle('split', settings.shape === 'split');
+  applyCrt(); try{ renderSidecar(); }catch{}
   Icons.setStyle(settings.icons);
 }
 function renderFavList(){
@@ -1845,10 +1872,8 @@ function openSettings(){
   $('#setLang').value = settings.lang || 'en';
   $('#setBumpers').checked = settings.bumpers; $('#setCaptions').checked = settings.captions;
   $('#setEra').value = settings.era; $('#setShape').value = settings.shape; $('#setIcons').value = settings.icons; $('#setCycle').checked = settings.cycleFavs;
-  $('#segChecks').innerHTML = SEGS.filter(s => !s.fixed).map(s => {
-    const name = typeof s.title === 'function' ? ({ national:'National Radar', travel:'Travel Forecast', tropical:'Tropical Update' }[s.id]) : s.title;
-    return `<label><input type="checkbox" data-seg="${s.id}" ${settings.disabled.includes(s.id) ? '' : 'checked'}> ${name}</label>`;
-  }).join('');
+  renderSegOrder();
+  $('#setCrt').checked = !!settings.crt; $('#setNotify').checked = !!settings.notify && canNotify() && Notification.permission === 'granted';
   renderFavList();
   $('#settings').showModal();
 }
@@ -1874,6 +1899,9 @@ $('#remoteClose').onclick = () => $('#remoteDlg').close();
 $('#remoteNew').onclick = () => { settings.remoteId = ''; saveSettings(); listenRemote(); openRemoteDialog(); };
 $('#setDim').onchange = e => { settings.dim = e.target.value; saveSettings(); checkDim(); };
 $('#setCrawl').onchange = e => { settings.crawlSpeed = e.target.value; saveSettings(); fitCrawl(); };
+$('#setCrt').onchange = e => { settings.crt = e.target.checked; saveSettings(); applyCrt(); };
+$('#setNotify').onchange = e => setNotify(e.target.checked);
+setupSegOrder();
 $('#setBumpers').onchange = e => { settings.bumpers = e.target.checked; saveSettings(); };
 $('#setCaptions').onchange = e => { settings.captions = e.target.checked; saveSettings(); if (!settings.captions) $('#caption').classList.remove('show'); };
 $('#segChecks').onchange = e => {

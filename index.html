@@ -34,6 +34,7 @@
       <div class="progress" id="progress"></div>
       <div class="season-fx" id="seasonFx" aria-hidden="true"></div>
     </header>
+    <div class="crt-fx" aria-hidden="true"></div>
 
     <main class="stage">
       <section class="seg" id="seg-current">
@@ -51,6 +52,10 @@
         <div class="panel alert-box" id="alertBox"></div>
       </section>
 
+      <section class="seg" id="seg-nowcast"><div class="nowcast" id="nowcast"></div></section>
+      <section class="seg" id="seg-seasnow"><div class="duo" id="seasnow"></div></section>
+      <section class="seg" id="seg-xmas"><div class="duo" id="xmas"></div></section>
+      <section class="seg" id="seg-recap"><div class="recap" id="recap"></div></section>
       <section class="seg" id="seg-story"><div class="story-wrap" id="story"></div></section>
       <section class="seg" id="seg-favs"><div class="favgrid" id="favGrid"></div></section>
       <section class="seg" id="seg-rivers"><div class="panel rivers" id="rivers"></div></section>
@@ -96,6 +101,9 @@
         <div class="radar-box snow-legend smoke-legend"><span class="leg-name">SMOKE</span><span>LIGHT</span><span class="ramp smoke"></span><span>HEAVY</span></div>
         <div class="radar-box radar-time spc-day cpc-day" id="cpcDay"></div>
         <div class="radar-box radar-msg snow-msg" id="snowMsg"></div>
+        <div class="radar-box snow-legend x-box x-legend" id="xLegend"></div>
+        <div class="radar-box radar-time spc-day x-box x-info" id="xInfo"></div>
+        <div class="radar-box x-box x-list" id="xList"></div>
         <div class="radar-box radar-legend wind-legend"><div class="leg-row"><span class="leg-name">WIND</span><span>CALM</span><span class="ramp wind"></span><span>STRONG</span></div></div>
       </section>
 
@@ -193,6 +201,7 @@
     </div>
   </div>
 </div>
+<aside class="sidecar" id="sidecar" aria-label="At a glance"></aside>
 </div>
 
 <div class="controls">
@@ -234,7 +243,7 @@
   <div class="field"><span>Look</span>
     <select id="setEra"><option value="80s">1980s classic</option><option value="90s">1990s</option><option value="2000s">2000s glossy</option></select></div>
   <div class="field"><span>Screen shape</span>
-    <select id="setShape"><option value="classic">Classic 4:3 (fit window)</option><option value="fill">Fill the whole window</option></select></div>
+    <select id="setShape"><option value="classic">Classic 4:3 (fit window)</option><option value="fill">Fill the whole window</option><option value="split">Split screen (wide monitors)</option></select></div>
   <div class="field"><span>Language</span>
     <select id="setLang"><option value="en">English</option><option value="es">Español</option></select></div>
   <div class="field"><span>Crawl speed</span>
@@ -255,14 +264,18 @@
   <p class="note" style="margin-top:0">Dimming and anti burn-in (the picture shifts a few pixels every few minutes) only apply in kiosk / TV mode.</p>
   <label><input type="checkbox" id="setBumpers"> Station breaks, weather history &amp; trivia between segments</label>
   <label><input type="checkbox" id="setCaptions"> Show captions when the narrator speaks</label>
+  <label><input type="checkbox" id="setCrt"> Old-TV look — scanlines, curved glass and VHS tracking</label>
+  <label><input type="checkbox" id="setNotify"> Desktop alerts — pop up a notice when a new weather alert is issued</label>
+  <p class="note" id="notifyNote" style="margin-top:0"></p>
   <p class="note">Browsers only allow sound after you click or tap the page once, so click anywhere after opening it if you want the alarm to be heard.</p>
 
   <h3>Saved locations</h3>
   <ul class="favs" id="favList"></ul>
   <label><input type="checkbox" id="setCycle"> Cycle through saved locations after each full rotation</label>
 
-  <h3>Segments</h3>
-  <div class="grid2" id="segChecks"></div>
+  <h3>Screens</h3>
+  <p class="note" style="margin-top:0">Untick a screen to skip it. Drag the ⠿ handle or use ▲ ▼ to change the order. <button class="btn small" type="button" id="segReset">Reset order</button></p>
+  <div class="seg-order" id="segChecks"></div>
   <p class="note">Weather alerts always show when one is in effect. Satellite, marine and air-quality segments appear only where data exists. “Your Weekend” runs Thursday through Saturday, and “Tropical Update” only while a tropical storm or hurricane is active.</p>
 
   <h3>Music</h3>
@@ -281,6 +294,7 @@
 <script src="js/music.js"></script>
 <script src="js/extras.js"></script>
 <script src="js/extras2.js"></script>
+<script src="js/extras3.js"></script>
 <script src="js/app.js"></script>
 </body>
 </html>

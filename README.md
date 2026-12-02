@@ -38,6 +38,8 @@ No app to install, no account, no API keys — it's a static web page that pulls
 - Day/night sky backgrounds, and seasonal decorations (fall leaves, winter snowflakes, spring petals)
 - **The Weather Story** — a big headline for the days ahead ("COLD SNAP ARRIVES THURSDAY"), picked automatically from the forecast
 - **English or Español** — screens, crawl and narrator in Spanish
+- **Split screen** for wide monitors (a live "At a Glance" side panel), an optional **old-TV look** (scanlines, curved glass, VHS tracking), **desktop alerts**, and your own **screen order**
+- **Winter extras** — White Christmas odds, season snowfall vs. normal, a smooth snowfall-forecast map, NOAA's Winter Storm Severity map, and spotter storm reports
 - **📱 Phone remote** — scan a QR code to control the TV from your phone, and **🔗 Share** a link to any city and screen
 
 **Radar & maps**
@@ -69,6 +71,7 @@ Segments appear when they're relevant — for example, the Winter Weather Center
 
 | Local | Maps | Planning | Extras |
 |---|---|---|---|
+| Next Few Hours (rain/snow timeline) | Snowfall Forecast map | Season Snowfall | White Christmas Watch (Dec 1–25) |
 | Current Conditions | Local Radar | Drive Time Forecast | Outdoor Outlook (incl. snowmobiling, deer hunting, ice fishing) |
 | Weather Alert | Regional Observations | Extended Forecast (5-day) | Air Quality & pollen |
 | Today's Forecast | Wind Flow | 10-Day Forecast | Marine Forecast |
@@ -80,6 +83,9 @@ Segments appear when they're relevant — for example, the Winter Weather Center
 | The Weather Story | Tropical Update / Outlook | Holiday Travel (airports) | Frost & Growing Season |
 | Your Places (saved cities) | Wildfire Smoke | | River Levels & flooding |
 | | Drought Monitor | | Tides (on the Marine screen) |
+| | Winter Storm Severity | The Week in Review (Sun & Mon) | |
+| | Storm Reports (past 48 h) | | |
+| | 24-Hour Temp Change | | |
 
 Any segment can be switched off in **⚙ Settings → Segments**.
 
@@ -110,13 +116,15 @@ Move the mouse (or tap) to show the button bar; it fades away after a few second
 ## Settings
 
 - **Look** — 1980s, 1990s, or 2000s style
-- **Screen shape** — classic 4:3 TV, or fill the whole window
+- **Screen shape** — classic 4:3 TV, fill the whole window, or split screen with a side panel (wide monitors)
 - **Crawl speed** — slow, normal, fast
 - **Icons** — smooth animated or pixel art
 - **Narrator voice** — pick any installed voice, with a test button
 - **Extras** — lightning, severe-weather alarm, Local on the 8s, seasonal decorations, station breaks, captions, overnight dimming hours
 - **Saved locations** — and whether to cycle through them
-- **Segments** — choose which ones appear
+- **Old-TV look** — scanlines, curved glass and VHS tracking
+- **Desktop alerts** — a pop-up when a new weather alert is issued while SkyWatch is open
+- **Screens** — choose which ones appear and drag them into your own order
 - **Music** — station ("Match the weather", shuffle, or one track) and your own songs
 
 Settings are stored in your browser, so each TV/phone/computer keeps its own.
@@ -197,7 +205,9 @@ All data comes from free, public services that allow use from a web page without
 | Severe storm outlook | NOAA [Storm Prediction Center](https://www.spc.noaa.gov) |
 | 8–14 day outlook | NOAA [Climate Prediction Center](https://www.cpc.ncep.noaa.gov) |
 | National snow depth | NOAA NOHRSC snow analysis |
-| Records, normals, observed highs/lows | NOAA [ACIS](https://www.rcc-acis.org) |
+| Records, normals, observed highs/lows, season snowfall, White Christmas history | NOAA [ACIS](https://www.rcc-acis.org) |
+| Winter Storm Severity Index | NOAA [Weather Prediction Center](https://www.wpc.ncep.noaa.gov) |
+| Storm reports | NWS Local Storm Reports (NOAA map services) |
 | Aurora outlook | NOAA [Space Weather Prediction Center](https://www.swpc.noaa.gov) |
 | Earthquakes | [U.S. Geological Survey](https://earthquake.usgs.gov) |
 | River levels & flood stages | NOAA [National Water Prediction Service](https://water.noaa.gov) |
