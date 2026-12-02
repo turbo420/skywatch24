@@ -22,9 +22,12 @@ const NAT_CITIES = [
   ['Great Falls','MT',47.50,-111.30],['Reno','NV',39.53,-119.81],['Portland','ME',43.66,-70.26],['Tampa','FL',27.95,-82.46],
 ].map(([name, st, lat, lon]) => ({ name, st, lat, lon }));
 async function fetchNatMap(){
-  return cached(`natmap-${settings.units}`, 60 * 60e3, async () => {
-    const data = await multiFetch(NAT_CITIES, { daily:'weather_code,temperature_2m_max,temperature_2m_min', forecast_days:1 });
-    return NAT_CITIES.map((c, i) => ({ ...c, code: data[i].daily.weather_code[0], hi: data[i].daily.temperature_2m_max[0], lo: data[i].daily.temperature_2m_min[0] }));
+  // one request serves both the national forecast and the 24-hour temperature change map
+  return cached(`natmap2-${settings.units}`, 60 * 60e3, async () => {
+    const data = await multiFetch(NAT_CITIES, { daily:'weather_code,temperature_2m_max,temperature_2m_min', hourly:'temperature_2m', past_days:1, forecast_days:1 });
+    return NAT_CITIES.map((c, i) => { const d = data[i], t = d.hourly.time, k = Math.floor((Date.now() - (Date.parse(t[0] + 'Z') - (d.utc_offset_seconds || 0) * 1000)) / 3600e3);
+      const a = d.hourly.temperature_2m[k], b = d.hourly.temperature_2m[k - 24];
+      return { ...c, code: d.daily.weather_code.at(-1), hi: d.daily.temperature_2m_max.at(-1), lo: d.daily.temperature_2m_min.at(-1), chg: a == null || b == null ? null : a - b }; });
   });
 }
 let natLayer = null, windLayer = null, map2Mode = 'obs';

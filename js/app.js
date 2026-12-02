@@ -10,8 +10,22 @@ const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
 const store = {
   get(k){ try{ return JSON.parse(localStorage.getItem(k)); }catch{ return null; } },
-  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} },
+  set(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch{ pruneCache(0); try{ localStorage.setItem(k, JSON.stringify(v)); }catch{} } },
 };
+/* Drop cached data for places visited long ago and caches older versions left behind.
+   maxDays 0 = everything older than a day (used when storage is full). */
+function pruneCache(maxDays = 45){
+  try{
+    const now = Date.now();
+    for (const k of Object.keys(localStorage)){
+      if (/^sw24\.c\.(natmap|tchange|snowfc)-/.test(k)){ localStorage.removeItem(k); continue; }
+      if (!k.startsWith('sw24.c.')) continue;
+      let at = 0; try{ at = JSON.parse(localStorage.getItem(k))?.at || 0; }catch{}
+      if (now - at > Math.max(1, maxDays) * 864e5) localStorage.removeItem(k);
+    }
+  }catch{}
+}
+setTimeout(() => pruneCache(), 30e3);
 
 const RADAR_COLOR = 2;
 const DEFAULT_LOC = { name:'Atlanta, Georgia', lat:33.749, lon:-84.388 };
@@ -342,7 +356,7 @@ function run(name, fetcher, apply){
     if (stale) fail(h, r.err || new Error('live request failed — using saved copy'));
     else { h.ok = true; h.at = Date.now(); h.fails = 0; h.nextTry = 0; h.err = null; }
     h.stale = stale;
-    apply(r);
+    try{ apply(r); }catch(e){ console.warn(name, 'apply', e); }
     if (state.wx) queueRender();
   }, e => {
     if (seq !== locSeq) return;
@@ -1546,7 +1560,7 @@ const SEGS = [
     speak:() => "Here's this week's U.S. Drought Monitor." },
   { id:'snowmap', el:'regional', title:'National Snow Depth', sub:'NOAA snow analysis', dur:14000, avail:() => inLower48() && snowSeason(),
     show:() => showSnowMap(), prepare:() => warmSnow(), speak:() => "Here's a look at the snow on the ground across the nation, from NOAA's latest snow analysis." },
-  { id:'seasnow', el:'seasnow', title:'Season Snowfall', sub:() => `${state.snowClim.season}–${String(state.snowClim.season + 1).slice(2)} season so far`, dur:12000, avail:() => seasonSnowAvail(), show(){ renderSeasonSnow(); }, speak:() => seasonSnowSpeak() },
+  { id:'seasnow', el:'seasnow', title:'Season Snowfall', sub:() => state.snowClim ? `${state.snowClim.season}–${String(state.snowClim.season + 1).slice(2)} season so far` : '', dur:12000, avail:() => seasonSnowAvail(), show(){ renderSeasonSnow(); }, speak:() => seasonSnowSpeak() },
   { id:'xmas', el:'xmas', title:'White Christmas Watch', sub:() => `${25 - locNow().d} day${25 - locNow().d === 1 ? '' : 's'} until Christmas`, dur:12000, avail:() => xmasAvail(), show(){ renderXmas(); }, speak:() => xmasSpeak() },
   { id:'national', el:'radar', title:() => inLower48() ? 'National Radar' : 'Wide Area Radar', sub:() => inLower48() ? 'United States' : null,
     dur:20000, show:() => { setMapMode('radar', nationalView); }, prepare:() => { map.invalidateSize(); nationalView(); }, speak:() => "Now, a look at radar across the nation." },
@@ -1628,6 +1642,8 @@ function goSeg(delta, auto){
 }
 function showSegment(s, refresh){
   if (!s) return;
+  // a data refresh while a map is held on screen: keep the view the person zoomed or dragged to
+  if (refresh && state.paused && s.id === state.segId && (s.el === 'regional' || s.el === 'radar')){ $('#segTitle').textContent = tr(val(s.title)); updateSub(); return; }
   $('#bumper').classList.remove('show');
   state.cleanup?.(); state.cleanup = null;
   const changed = state.segId !== s.id;
@@ -1704,7 +1720,7 @@ function speak(text, force){
 function setLoc(loc){
   state.loc = { name: loc.name, lat: +loc.lat, lon: +loc.lon };
   store.set('sw24.loc', state.loc);
-  Object.assign(state, { wx:null, aq:null, marine:null, alerts:[], natWarnings:null, nwsText:null, regional:null, travel:null, climate:null, wind:null, aurora:null, fcheck:null, rivers:null, tides:null, frost:null, iceHist:null, meta:{} });
+  Object.assign(state, { wx:null, aq:null, marine:null, alerts:[], natWarnings:null, nwsText:null, regional:null, travel:null, climate:null, wind:null, aurora:null, fcheck:null, rivers:null, tides:null, frost:null, iceHist:null, snowClim:null, snowFc:null, lsr:null, tchange:null, week:null, meta:{} });
   locSeq++; resetHealth();
   anim.sets.sat.key = null;
   $('#segSub').textContent = state.loc.name;

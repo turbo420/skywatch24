@@ -71,7 +71,7 @@ async function fetchSnowClim(loc){
   });
 }
 /* --- White Christmas --- */
-const xmasAvail = () => { const { m, d } = locNow(); return m === 12 && d <= 25 && (state.snowClim?.xmas.years || 0) >= 15; };
+const xmasAvail = () => { const { m, d } = locNow(); return m === 12 && d <= 25 && (state.snowClim?.xmas.years || 0) >= 15 && state.snowClim.xmas.hits >= 2; };   // skip places that almost never see one
 const xmasPct = () => { const x = state.snowClim.xmas; return Math.round(x.hits / x.years * 100); };
 function xmasForecast(){         // forecast snow on the ground Christmas morning, once Christmas is inside the forecast
   const h = state.wx?.hourly; if (!h?.snow_depth) return null;
@@ -147,7 +147,9 @@ function snowAtLL(g, lat, lon){
 const snowHere = () => (state.wx?.daily.snowfall_sum || []).slice(0, 3).reduce((a, b) => a + (b || 0), 0) / 2.54;
 const snowLab = v => v >= 1 ? snowFmt(v, 0) : v >= 0.1 ? (imp() ? '<1"' : '<3 cm') : (imp() ? '0"' : '0 cm');
 const snowFcAvail = () => !!state.snowFc && Math.max(...state.snowFc.v) >= 1 && snowFcWanted();
+const snowFcImg = new WeakMap();   // the picture only changes when new data arrives
 function snowFcImage(g){
+  if (snowFcImg.has(g)) return snowFcImg.get(g);
   const W = 480, H = 300, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
   const ctx = cv.getContext('2d'), img = ctx.createImageData(W, H), merc = la => Math.log(Math.tan(Math.PI / 4 + la * Math.PI / 360));
   const yN = merc(g.n), yS = merc(g.s), rgb = SNOWFC_STEPS.map(s => hex2rgb(s[1]));
@@ -162,7 +164,8 @@ function snowFcImage(g){
     }
   }
   ctx.putImageData(img, 0, 0);
-  return cv.toDataURL();
+  const url = cv.toDataURL(); snowFcImg.set(g, url);
+  return url;
 }
 function showSnowFc(){
   const g = state.snowFc, here = snowHere(), steps = SNOWFC_STEPS.slice(1);
@@ -276,16 +279,15 @@ function lsrSpeak(){
 
 /* ================= 24-hour temperature change map ================= */
 async function fetchTchange(loc){
-  return cached(`tchange-${locKey(loc)}-${settings.units}`, 60 * 60e3, async () => {
-    const pts = [{ lat: loc.lat, lon: loc.lon }, ...NAT_CITIES];
-    const data = await multiFetch(pts, { hourly:'temperature_2m', past_days:1, forecast_days:1, timezone:'GMT' });
-    const out = data.map(d => { const t = d.hourly.time, i = Math.floor((Date.now() - Date.parse(t[0] + 'Z')) / 3600e3);
-      const a = d.hourly.temperature_2m[i], b = d.hourly.temperature_2m[i - 24]; return a == null || b == null ? null : { now: a, chg: a - b }; });
-    return { local: out[0], cities: NAT_CITIES.map((c, i) => ({ ...c, ...(out[i + 1] || {}) })).filter(c => c.chg != null) };
+  return cached(`tchange2-${locKey(loc)}-${settings.units}`, 60 * 60e3, async () => {
+    const [d] = await multiFetch([loc], { hourly:'temperature_2m', past_days:1, forecast_days:1, timezone:'GMT' });   // just this spot; the cities come with the national map
+    const t = d.hourly.time, i = Math.floor((Date.now() - Date.parse(t[0] + 'Z')) / 3600e3), a = d.hourly.temperature_2m[i], b = d.hourly.temperature_2m[i - 24];
+    return { local: a == null || b == null ? null : { now: a, chg: a - b } };
   });
 }
 const tchBig = () => imp() ? 10 : 6;
-const tchangeAvail = () => inLower48() && !!state.tchange && state.tchange.cities.some(c => Math.abs(c.chg) >= tchBig());
+const tchCities = () => (state.natmap || []).filter(c => c.chg != null);
+const tchangeAvail = () => inLower48() && tchCities().some(c => Math.abs(c.chg) >= tchBig());
 function tchColor(v){
   const k = Math.min(1, Math.abs(v) / (imp() ? 25 : 14));
   if (Math.abs(v) < (imp() ? 3 : 1.7)) return '#8c93a8';
@@ -293,14 +295,14 @@ function tchColor(v){
 }
 const tchSigned = v => (v > 0.5 ? '+' : v < -0.5 ? '−' : '') + Math.abs(Math.round(v)) + '°';
 function tchLocalText(){
-  const l = state.tchange.local; if (!l) return '';
+  const l = state.tchange?.local; if (!l) return '';
   const v = Math.round(l.chg); return Math.abs(v) < 2 ? 'Your area: about the same as yesterday' : `Your area: ${Math.abs(v)}° ${v > 0 ? 'warmer' : 'colder'} than yesterday`;
 }
 function renderTchange(){
   if (!xLayer || map2Mode !== 'x' || state.segId !== 'tchange') return;
   xLayer.clearLayers();
   const minGap = map2.getSize().x * 0.075, placed = [];
-  for (const c of state.tchange.cities){
+  for (const c of tchCities()){
     const p = map2.latLngToContainerPoint([c.lat, c.lon]);
     if (placed.some(q => Math.abs(q.x - p.x) < minGap && Math.abs(q.y - p.y) < minGap * 0.7)) continue;
     placed.push(p);
@@ -318,7 +320,7 @@ function showTchange(){
   return explore(renderTchange);
 }
 function tchangeSpeak(){
-  const c = state.tchange.cities, hot = c.reduce((a, b) => b.chg > a.chg ? b : a), cold = c.reduce((a, b) => b.chg < a.chg ? b : a), l = state.tchange.local;
+  const c = tchCities(), hot = c.reduce((a, b) => b.chg > a.chg ? b : a), cold = c.reduce((a, b) => b.chg < a.chg ? b : a), l = state.tchange?.local;
   const loc = !l || Math.abs(l.chg) < 2 ? "it's about the same temperature as yesterday at this time" : `it's ${Math.abs(R(l.chg))} degrees ${l.chg > 0 ? 'warmer' : 'colder'} than yesterday at this time`;
   return `Here in ${placeShort()}, ${loc}.` + (hot.chg >= tchBig() ? ` The biggest warm-up is in ${hot.name}, up ${R(hot.chg)} degrees.` : '') + (cold.chg <= -tchBig() ? ` ${cold.name} is ${R(-cold.chg)} degrees colder.` : '');
 }
