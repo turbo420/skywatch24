@@ -674,7 +674,7 @@ body.remote-mode .tvwrap,body.remote-mode .controls,body.remote-mode .credit{dis
 .remote{max-width:480px;margin:0 auto;padding:18px 16px 40px;font-family:'Barlow Condensed',sans-serif;color:#fff}
 .remote h1{text-align:center;font:800 italic 30px 'Barlow Condensed',sans-serif;color:#ffd83d;margin:10px 0 14px;text-shadow:2px 2px 0 #000}
 .remote h2{font:700 18px 'Barlow Condensed',sans-serif;color:#8fe6ff;margin:18px 0 8px}
-.rm-logo{display:flex;justify-content:center;--u:3.4px}
+.rm-logo{display:flex;justify-content:center;--u:8px}
 .remote button{font:700 18px 'Barlow Condensed',sans-serif;color:#fff;background:linear-gradient(180deg,#2d52d6,#162a92);border:2px solid #8ea6ff;border-radius:10px;padding:14px 8px;cursor:pointer;touch-action:manipulation}
 .remote button:active{transform:scale(.97);border-color:#ffd83d}
 .rm-pad{display:grid;grid-template-columns:1fr 1.4fr 1fr;gap:10px} .rm-pad button{font-size:26px;padding:22px 8px} .rm-pad .big{background:linear-gradient(180deg,#ffb547,#9a3412);border-color:#ffd9a0}
